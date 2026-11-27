@@ -37,11 +37,17 @@ def render(tb: str, corner: str, temp: int) -> Path:
 def run(tb: str, corner: str, temp: int) -> tuple[str, int, Path, str]:
     """Run one testbench in its work dir; return (corner, temp, dir, stdout)."""
     d = render(tb, corner, temp)
-    p = subprocess.run([NGSPICE, "-b", f"tb_{tb}.spice"], cwd=d, capture_output=True, text=True)
-    (d / "ngspice.log").write_text(p.stdout + p.stderr)
+    log = d / "ngspice.log"
+    # One thread per ngspice: runs go in parallel, and ngspice's OpenMP threads busy-wait,
+    # so several multi-threaded runs on a full machine slow each other down many times over.
+    # ngspice defaults to 2 threads and ignores OMP_NUM_THREADS; it reads .spiceinit from cwd.
+    (d / ".spiceinit").write_text("set num_threads=1\n")
+    env = dict(os.environ, OMP_NUM_THREADS="1")
+    with open(log, "w") as f:  # written as it runs, so progress is visible in work/
+        p = subprocess.run([NGSPICE, "-b", f"tb_{tb}.spice"], cwd=d, stdout=f, stderr=subprocess.STDOUT, env=env)
     if p.returncode != 0:
-        raise RuntimeError(f"ngspice failed for {tb} {corner} {temp}C, see {d/'ngspice.log'}")
-    return corner, temp, d, p.stdout
+        raise RuntimeError(f"ngspice failed for {tb} {corner} {temp}C, see {log}")
+    return corner, temp, d, log.read_text()
 
 
 def main():
