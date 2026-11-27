@@ -89,6 +89,23 @@ def sf(outs, results: Path):
     return rows
 
 
+def ro(outs, results: Path):
+    """Ring oscillator: frequency, divider check (ratio should be 4) and supply current vs VDD."""
+    pat = re.compile(r"(\w+)=([-+0-9.eE]+)")
+    rows = []
+    for corner, temp, d, stdout in outs:
+        for l in stdout.splitlines():
+            if l.startswith("RESULT"):
+                p = {k: float(v) for k, v in pat.findall(l)}
+                rows.append(dict(corner=corner, temp=temp, vdd=p["vdd"], f_ro_MHz=p["f_ro"] / 1e6,
+                                 div_ratio=p["ratio"], i_avg_uA=-p["iavg"] * 1e6))
+    for r in rows:  # supply sensitivity per corner/temp, from the 3.0 and 3.6 V points
+        pts = {x["vdd"]: x["f_ro_MHz"] for x in rows if x["corner"] == r["corner"] and x["temp"] == r["temp"]}
+        r["df_dvdd_pct_per_V"] = (pts[3.6] - pts[3.0]) / 0.6 / pts[3.3] * 100
+    _write(results / "ro.csv", rows)
+    return rows
+
+
 DEVS = {0: ("n", 1.0, 0.28), 1: ("n", 10.0, 1.0), 2: ("p", 1.0, 0.28), 3: ("p", 10.0, 1.0)}
 
 

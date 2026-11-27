@@ -1,0 +1,43 @@
+* Experiment E: ring oscillator from gf180mcu_fd_sc_mcu7t5v0 std cells, and a
+* ripple divider stage. 31 inversions: NAND2 enable stage + 30 inverters.
+* Std-cell netlists have no junction areas, so pre-layout frequency reads high.
+.subckt ro en out vdd vss
+XEN en s30 s0 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__nand2_1
+XI1 s0 s1 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI2 s1 s2 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI3 s2 s3 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI4 s3 s4 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI5 s4 s5 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI6 s5 s6 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI7 s6 s7 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI8 s7 s8 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI9 s8 s9 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI10 s9 s10 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI11 s10 s11 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI12 s11 s12 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI13 s12 s13 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI14 s13 s14 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI15 s14 s15 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI16 s15 s16 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI17 s16 s17 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI18 s17 s18 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI19 s18 s19 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI20 s19 s20 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI21 s20 s21 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI22 s21 s22 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI23 s22 s23 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI24 s23 s24 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI25 s24 s25 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI26 s25 s26 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI27 s26 s27 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI28 s27 s28 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI29 s28 s29 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XI30 s29 s30 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XB s30 out vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__buf_2
+.ends
+
+* One divide-by-2 stage: DFF with D = not Q. Chain stages via qb -> next clk.
+.subckt div2 clk rst_n q qb vdd vss
+XF qb rst_n clk q vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__dffrnq_1
+XI q qb vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+.ends
