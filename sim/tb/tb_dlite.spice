@@ -4,7 +4,7 @@
 * Output: PMOS follower on C2 (enabled throughout, as in MODE 3) drives the SENSE
 * pad through rpad/cpad, biased by an external pull-up rpu to 3.3 V.
 .include header.spice
-.param vin=1.0 rsrc=550 cpad=5p tr=1n thold=1m rpad=550 cprobe=10p rpu=330k
+.param c1v=250f c2v=250f vin=1.0 rsrc=550 cpad=5p tr=1n thold=1m rpad=550 cprobe=10p rpu=330k
 
 VDD vdd 0 {vdd}
 VIN src 0 pwl(0 0 1.2u 0 {1.2u+tr} {vin})
@@ -19,14 +19,27 @@ VSB   sample_b 0 pwl(0 0 1u 0 {1u+tr} {vdd} 2u {vdd} {2u+tr} 0 12u 0 {12u+tr} {v
 VH    share    0 pwl(0 {vdd} 0.9u {vdd} {0.9u+tr} 0 14u 0 {14u+tr} {vdd} 24u {vdd} {24u+tr} 0)
 VHB   share_b  0 pwl(0 0 0.9u 0 {0.9u+tr} {vdd} 14u {vdd} {14u+tr} 0 24u 0 {24u+tr} {vdd})
 
-XD pad x y sample sample_b share share_b vdd 0 dlite_core
+XD pad x y sample sample_b share share_b vdd 0 dlite_core c1={c1v} c2={c2v}
 XSF y sf_out vdd 0 sf_p
 RPS sf_out sense {rpad}
 CPS sense 0 {cpad+cprobe}
 RPU sense vdd {rpu}
 
 .control
+* variants as on chip: C1:C2 = 1:1, 2:1, 1:2, 1:4
 set vins = ( 0.1 0.3 0.6 0.9 1.2 1.5 1.8 2.1 2.4 2.7 3.0 3.2 )
+foreach k 0 1 2 3
+alterparam c1v = 250f
+alterparam c2v = 250f
+if $k = 1
+  alterparam c1v = 500f
+end
+if $k = 2
+  alterparam c2v = 500f
+end
+if $k = 3
+  alterparam c2v = 1000f
+end
 foreach v $vins
   alterparam vin = $v
   reset
@@ -44,7 +57,8 @@ foreach v $vins
   * differences computed here keep full precision in the echoed result
   let droop_y = vy_post - vy_hold
   let inj_x = vx_post - vx_pre
-  echo "RESULT vin=$v vy_rst=$&vy_rst vx_pre=$&vx_pre vx_post=$&vx_post vy_share=$&vy_share vx_end=$&vx_end vy_post=$&vy_post vy_hold=$&vy_hold vx_hold=$&vx_hold droop_y=$&droop_y inj_x=$&inj_x vs_post=$&vs_post vs_share=$&vs_share"
+  echo "RESULT var=$k vin=$v vy_rst=$&vy_rst vx_pre=$&vx_pre vx_post=$&vx_post vy_share=$&vy_share vx_end=$&vx_end vy_post=$&vy_post vy_hold=$&vy_hold vx_hold=$&vx_hold droop_y=$&droop_y inj_x=$&inj_x vs_post=$&vs_post vs_share=$&vs_share"
+end
 end
 .endc
 .end

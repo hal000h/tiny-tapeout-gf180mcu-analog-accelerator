@@ -27,39 +27,51 @@ def ron(outs, results: Path):
     return rows
 
 
+VARIANTS = {0: (250e-15, 250e-15), 1: (500e-15, 250e-15), 2: (250e-15, 500e-15), 3: (250e-15, 1000e-15)}
+
+
 def dlite(outs, results: Path):
-    """Parse RESULT lines; derive injection, transfer gain/offset/INL and hold droop."""
+    """Parse RESULT lines per variant; derive injection, transfer gain/offset/INL and hold droop.
+
+    gain_ideal = C1/(C1+C2) ignores switch and follower parasitics.
+    """
     pat = re.compile(r"(\w+)=([-+0-9.eE]+)")
     summary, per_point = [], []
     fig, ax = plt.subplots(1, 3, figsize=(13, 4))
     for corner, temp, d, stdout in outs:
-        pts = [{k: float(v) for k, v in pat.findall(l)} for l in stdout.splitlines() if l.startswith("RESULT")]
-        vin = np.array([p["vin"] for p in pts])
-        vy = np.array([p["vy_post"] for p in pts])
-        inj = np.array([p["inj_x"] for p in pts])
-        droop = np.array([p["droop_y"] for p in pts])  # V per 1 ms; differenced in ngspice for resolution
-        k, off = np.polyfit(vin, vy, 1)
-        inl = vy - (k * vin + off)
-        vs = np.array([p["vs_post"] for p in pts])  # at the SENSE pad, through the follower
-        ks, offs = np.polyfit(vin, vs, 1)
-        inls = vs - (ks * vin + offs)
-        for p, i, dr, e in zip(pts, inj, droop, inl):
-            per_point.append(dict(corner=corner, temp=temp, vin=p["vin"], vx_post=p["vx_post"],
-                                  vy_post=p["vy_post"], inj_mV=i * 1e3, droop_mV_per_ms=dr * 1e3,
-                                  inl_mV=e * 1e3, vy_rst_mV=p["vy_rst"] * 1e3))
-        summary.append(dict(corner=corner, temp=temp, gain=k, offset_mV=off * 1e3,
-                            inl_max_mV=np.abs(inl).max() * 1e3,
-                            inj_min_mV=inj.min() * 1e3, inj_max_mV=inj.max() * 1e3,
-                            droop_absmax_mV_per_ms=np.abs(droop).max() * 1e3,
-                            sense_gain=ks, sense_offset_V=offs, sense_inl_max_mV=np.abs(inls).max() * 1e3))
-        lab = _label(corner, temp)
-        ax[0].plot(vin, inl * 1e3, ".-", lw=1, label=lab)
-        ax[1].plot(vin, inj * 1e3, ".-", lw=1, label=lab)
-        ax[2].semilogy(vin, np.maximum(np.abs(droop) * 1e3, 1e-6), ".-", lw=1, label=lab)
-    for a, t, y in zip(ax, ["Share transfer INL (vs linear fit)", "Sample switch injection on C1",
+        allpts = [{k: float(v) for k, v in pat.findall(l)} for l in stdout.splitlines() if l.startswith("RESULT")]
+        for var, (c1, c2) in VARIANTS.items():
+            pts = [p for p in allpts if int(p.get("var", 0)) == var]
+            if not pts:
+                continue
+            vin = np.array([p["vin"] for p in pts])
+            vy = np.array([p["vy_post"] for p in pts])
+            inj = np.array([p["inj_x"] for p in pts])
+            droop = np.array([p["droop_y"] for p in pts])  # V per 1 ms; differenced in ngspice for resolution
+            k, off = np.polyfit(vin, vy, 1)
+            inl = vy - (k * vin + off)
+            vs = np.array([p["vs_post"] for p in pts])  # at the SENSE pad, through the follower
+            ks, offs = np.polyfit(vin, vs, 1)
+            inls = vs - (ks * vin + offs)
+            for p, i, dr, e in zip(pts, inj, droop, inl):
+                per_point.append(dict(corner=corner, temp=temp, var=var, vin=p["vin"], vx_post=p["vx_post"],
+                                      vy_post=p["vy_post"], inj_mV=i * 1e3, droop_mV_per_ms=dr * 1e3,
+                                      inl_mV=e * 1e3, vy_rst_mV=p["vy_rst"] * 1e3))
+            summary.append(dict(corner=corner, temp=temp, var=var, ratio=f"{c1/250e-15:g}:{c2/250e-15:g}",
+                                gain_ideal=c1 / (c1 + c2), gain=k, offset_mV=off * 1e3,
+                                inl_max_mV=np.abs(inl).max() * 1e3,
+                                inj_min_mV=inj.min() * 1e3, inj_max_mV=inj.max() * 1e3,
+                                droop_absmax_mV_per_ms=np.abs(droop).max() * 1e3,
+                                sense_gain=ks, sense_offset_V=offs, sense_inl_max_mV=np.abs(inls).max() * 1e3))
+            if corner == "typical" and temp == 27:
+                lab = f"var {var} ({c1/250e-15:g}:{c2/250e-15:g})"
+                ax[0].plot(vin, inl * 1e3, ".-", lw=1, label=lab)
+                ax[1].plot(vin, inj * 1e3, ".-", lw=1, label=lab)
+                ax[2].semilogy(vin, np.maximum(np.abs(droop) * 1e3, 1e-6), ".-", lw=1, label=lab)
+    for a, t, y in zip(ax, ["Share transfer INL (typical 27C)", "Sample switch injection on C1",
                             "C2 hold droop over 1 ms"], ["mV", "mV", "|mV| per ms"]):
         a.set_title(t, fontsize=10); a.set_xlabel("vin (V)"); a.set_ylabel(y); a.grid(alpha=.3)
-    ax[0].legend(fontsize=6, ncol=2); fig.tight_layout(); fig.savefig(results / "dlite.png", dpi=130)
+    ax[0].legend(fontsize=7); fig.tight_layout(); fig.savefig(results / "dlite.png", dpi=130)
     _write(results / "dlite_points.csv", per_point)
     _write(results / "dlite_summary.csv", summary)
     return summary
@@ -115,12 +127,15 @@ def top(outs, results: Path):
             if l.startswith("RESULT"):
                 p = {k: float(v) for k, v in pat.findall(l)}
                 c = int(p.pop("case"))
-                ok = {0: lambda p: abs(p["i_force_pA"]) < 1e4 and abs(p["i_sense_pA"]) < 1e4,
-                      1: lambda p: 0 < p["r_loop"] < 3000,
+                checks = {1: lambda p: 0 < p["r_loop"] < 3000,
                       2: lambda p: 0.2 < p["v_sense"] < 3.1,
-                      3: lambda p: abs(p["v_c2"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
-                      4: lambda p: abs(p["v_sense"] - 3.3) < 0.01,
-                      5: lambda p: 0.4e6 < p["f_uo0"] < 1.5e6}[c](p)
+                      3: lambda p: abs(p[f"vy{int(p['var'])}"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
+                      4: lambda p: abs(p["v_sense"]) < 0.05,
+                      5: lambda p: 0.4e6 < p["f_uo0"] < 1.5e6}
+                try:
+                    ok = checks[c](p)
+                except KeyError:  # a measurement that ngspice could not make counts as a fail
+                    ok = False
                 rows.append(dict(corner=corner, temp=temp, case=c, ok=ok,
                                  values=" ".join(f"{k}={v:.4g}" for k, v in p.items())))
     _write(results / "top.csv", rows)

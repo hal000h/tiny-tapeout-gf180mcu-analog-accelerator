@@ -1,7 +1,12 @@
 * Top level: every MODE through the decoder, with pad paths on ua[0] (FORCE) and
-* ua[1] (SENSE). FORCE: voltage vf through rf; SENSE: voltage vs through rs (rs=10meg,
+* ua[1] (SENSE). Functional checks only (leakage lives elsewhere). FORCE: voltage vf through rf; SENSE: voltage vs through rs (rs=10meg,
 * vs=0 models a 10x probe). Each case prints one RESULT line.
 .include header.spice
+* rshunt (1 Tohm from every node to ground) defines the nodes that float when switches
+* are open (C1/C2 of unselected variants, follower drains); without it the cold-corner
+* DC solves fall back to a pseudo-transient that runs for hours. It shifts functional
+* results by at most pA, so pin leakage (MODE 0) is measured separately, not here.
+.option rshunt=1e12
 .param m0=0 m1=0 m2=0 s0=0 s1=0 smp=0 shr=0 roen=0
 .param vf=0 rf=1 vs=0 rs=10meg ifn=0 rpad=550 cpad=5p
 VDD vdd 0 {vdd}
@@ -31,18 +36,8 @@ XTOP 0 vdd u0 u1 u2 u3 u4 u5 u6 u7
 + oe0 oe1 oe2 oe3 oe4 oe5 oe6 oe7
 + f s a2 a3 a4 a5 a6 a7 vdd 0 rstn tt_um_hal000h_analog_char
 .control
-* case 0: MODE 0, both pins held at v; leakage into each pin (pA)
-foreach v 0.1 1.65 3.2
-  alterparam vf = $v
-  alterparam vs = $v
-  alterparam rs = 1
-  reset
-  op
-  let i_f = -i(VF) * 1e12
-  let i_s = -i(VS) * 1e12
-  echo "RESULT case=0 v=$v i_force_pA=$&i_f i_sense_pA=$&i_s"
-end
 * case 1: MODE 1 loopback; 10 mV across, resistance pin to pin (ohm)
+alterparam rs = 1
 alterparam m0 = 1
 foreach v 0.1 1.0 1.65 2.4 3.2
   alterparam vf = $v
@@ -81,9 +76,7 @@ foreach k 0 1 2 3
   let vsense = v(spin)
   echo "RESULT case=2 dev=$k v_sense=$&vsense"
 end
-* case 3: MODE 3 calibration (SAMPLE+SHARE on), FORCE = 1.0 V, SENSE pulled up 330k
-alterparam s0 = 0
-alterparam s1 = 0
+* case 3: MODE 3 calibration (SAMPLE+SHARE on) per variant, FORCE = 1.0 V, SENSE pulled up 330k
 alterparam ifn = 0
 alterparam m0 = 1
 alterparam smp = 1
@@ -92,17 +85,37 @@ alterparam rf = 1
 alterparam vf = 1.0
 alterparam vs = 3.3
 alterparam rs = 330k
-reset
-op
-let vy = v(xtop.y)
-let vsense = v(spin)
-echo "RESULT case=3 v_c2=$&vy v_sense=$&vsense"
-* case 4: MODE 4 supply tap, SENSE on a 10x probe
+foreach k 0 1 2 3
+  alterparam s0 = 0
+  alterparam s1 = 0
+  if $k = 1
+    alterparam s0 = 1
+  end
+  if $k = 2
+    alterparam s1 = 1
+  end
+  if $k = 3
+    alterparam s0 = 1
+    alterparam s1 = 1
+  end
+  reset
+  op
+  let vy0 = v(xtop.y0)
+  let vy1 = v(xtop.y1)
+  let vy2 = v(xtop.y2)
+  let vy3 = v(xtop.y3)
+  let vsense = v(spin)
+  echo "RESULT case=3 var=$k vy0=$&vy0 vy1=$&vy1 vy2=$&vy2 vy3=$&vy3 v_sense=$&vsense"
+end
+* case 4: MODE 4 is idle now (supply tap removed); SENSE on a 10x probe should read ~0
+alterparam s0 = 0
+alterparam s1 = 0
 alterparam m0 = 0
 alterparam m1 = 0
 alterparam m2 = 1
 alterparam smp = 0
 alterparam shr = 0
+alterparam vf = 0
 alterparam vs = 0
 alterparam rs = 10meg
 reset
