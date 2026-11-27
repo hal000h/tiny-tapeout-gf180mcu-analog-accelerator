@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Generate the PDK transistor cells used by the analog blocks, and read their terminals.
+
+`python devices.py` runs Magic's gf180mcu device generator once per device below and saves
+each as gen/<name>.mag. `terminals(name)` parses a saved cell and returns its contact
+rectangles in Magic internal units (5 nm): source/drain columns left to right, gate
+contacts, and the guard-ring (body) metal.
+"""
+import re, subprocess, os
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+GEN = HERE / "gen"
+# name: (generator, parameters). W/L in um. nf = fingers (W is per finger in the generator).
+DEVICES = {
+    "n_1_028":   ("nfet_03v3", "w 1.0 l 0.28 nf 1 guard 0 diffcov 70 topc 0 botc 1"),     # TG small NMOS
+    "n_1_028d":  ("nfet_03v3", "w 1.0 l 0.28 nf 1 guard 0 diffcov 70"),  # DUT n small
+    "p_2_028":   ("pfet_03v3", "w 2.0 l 0.28 nf 1 guard 0 diffcov 70 topc 1 botc 0"),     # TG small PMOS
+    "p_1_028":   ("pfet_03v3", "w 1.0 l 0.28 nf 1 guard 0 diffcov 70"),     # DUT p small
+    "n_10_1":    ("nfet_03v3", "w 10.0 l 1.0 nf 1 guard 0 diffcov 70"),     # DUT n large
+    "p_10_1":    ("pfet_03v3", "w 10.0 l 1.0 nf 1 guard 0 diffcov 70"),     # DUT p large
+    "n_10_028":  ("nfet_03v3", "w 2.5 l 0.28 nf 4 guard 0 diffcov 70 topc 0 botc 1"),     # TG large NMOS (4 x 2.5 = 10 um)
+    "p_20_028":  ("pfet_03v3", "w 5.0 l 0.28 nf 4 guard 0 diffcov 70 topc 1 botc 0"),     # TG large PMOS (4 x 5 = 20 um)
+    "p_16_05":   ("pfet_03v3", "w 4.0 l 0.5 nf 4 guard 0 diffcov 70"),      # follower PMOS (4 x 4 = 16 um)
+    "n_2_028":   ("nfet_03v3", "w 2.0 l 0.28 nf 1 guard 0 diffcov 70"),     # follower drain switch
+}
+
+
+def generate():
+    """Run Magic headless to create every cell in DEVICES under gen/."""
+    GEN.mkdir(exist_ok=True)
+    lines = ["load scratch", "box 0 0 0 0"]
+    for name, (gen, params) in DEVICES.items():
+        lines += [f"magic::gencell gf180mcu::{gen} i_{name} {params}",
+                  f"set c [instance list celldef i_{name}]", "load $c", f"cellname rename $c {name}",
+                  f"save {GEN}/{name}.mag", "load scratch"]
+    lines.append("quit -noprompt")
+    tcl = GEN / "generate.tcl"
+    tcl.write_text("\n".join(lines) + "\n")
+    rc = Path(os.environ["PDK_ROOT"]) / "gf180mcuD/libs.tech/magic/gf180mcuD.magicrc"
+    subprocess.run(["magic", "-dnull", "-noconsole", "-rcfile", str(rc), str(tcl)],
+                   cwd=GEN, check=True, capture_output=True)
+
+
+def rects(name):
+    """{layer: [(x1, y1, x2, y2), ...]} from gen/<name>.mag, in internal units."""
+    out, layer = {}, None
+    for l in (GEN / f"{name}.mag").read_text().splitlines():
+        if l.startswith("<< "):
+            layer = l[3:-3]
+        elif l.startswith("rect ") and layer:
+            out.setdefault(layer, []).append(tuple(int(v) for v in l.split()[1:5]))
+    return out
+
+
+def terminals(name):
+    """Terminal contact rectangles: sd (left to right), gate, body ring metal, bbox."""
+    r = rects(name)
+    sdc = sorted(r.get("ndiffc", []) + r.get("pdiffc", []))
+    gate = sorted(r.get("polycontact", []), key=lambda b: b[1])
+    body = r.get("psubdiffcont", []) + r.get("nsubdiffcont", [])
+    allr = [b for k, v in r.items() if k != "checkpaint" for b in v]  # checkpaint is DRC bookkeeping
+    bbox = (min(b[0] for b in allr), min(b[1] for b in allr), max(b[2] for b in allr), max(b[3] for b in allr))
+    return {"sd": sdc, "gate": gate, "body": body, "bbox": bbox, "m1": r.get("metal1", [])}
+
+
+if __name__ == "__main__":
+    generate()
+    for n in DEVICES:
+        t = terminals(n)
+        bx = t["bbox"]
+        print(f"{n:10s} bbox {(bx[2]-bx[0])*0.005:.2f}x{(bx[3]-bx[1])*0.005:.2f} um  sd={len(t['sd'])} gate={len(t['gate'])} body={len(t['body'])}")
