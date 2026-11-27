@@ -22,3 +22,10 @@ X1 force sense n1 en1 en1_b vdd vss dut_n w=10u l=1u
 X2 force sense n2 en2 en2_b vdd vss dut_p w=1u l=0.28u
 X3 force sense n3 en3 en3_b vdd vss dut_p w=10u l=1u
 .ends
+
+* Loopback switch plus the device array, as laid out together (layout/analog kblock).
+* LVS reference only; sim/cells/top.spice instantiates the two parts separately.
+.subckt kelvin force sense lb lb_b n0 n1 n2 n3 en0 en0_b en1 en1_b en2 en2_b en3 en3_b vdd vss
+XLB force sense lb lb_b vdd vss tg wn=10u wp=20u l=0.28u
+XA force sense n0 n1 n2 n3 en0 en0_b en1 en1_b en2 en2_b en3 en3_b vdd vss devarray
+.ends

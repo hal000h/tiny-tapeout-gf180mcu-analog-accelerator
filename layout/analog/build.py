@@ -491,6 +491,61 @@ def dlite(name, n1, n2):
     return c.save()
 
 
+def kblock(name):
+    """Loopback switch (tg_l) and the four Kelvin test devices in a row on one vss rail.
+
+    FORCE and SENSE are metal3 buses across the row, at heights clear of the cells' own
+    metal3 (tg_l straps at mid +/- 100, dut node bus at mid - 100): FORCE meets every force
+    line and the loopback's a side, SENSE every sense line and the loopback's b side.
+    vdd rises from each cell on metal1 through the gaps to a rail above the row.
+    Ports: force, sense, lb, lb_b, n0..n3, en0..en3, en0_b..en3_b, vdd, vss.
+    """
+    c = Cell(name)
+    GAP = 400
+    lb, blb = c.sub("tg_l", 0, 0, "XLB")
+    y_vss = lb["vss"][2]
+    mid = lb["a"][2]                     # tg_l column midpoint
+    y_F = mid + 322                      # between the a-strap (mid+100) and the PMOS pads
+    y_S = mid - 288                      # below the b-strap/node bus (mid-100), on the sense lines,
+                                         # >= 0.28 um above the NMOS S/D via pads (no notch)
+    x = blb[2] + GAP
+    duts = []
+    for i, cell in enumerate(("dut_n_s", "dut_n_l", "dut_p_s", "dut_p_l")):
+        b0 = cell_bbox(cell)
+        p_, b_ = c.sub(cell, x - b0[0], 0, f"XD{i}")
+        duts.append((p_, b_))
+        x = b_[2] + GAP
+    x_end = x - GAP
+    # buses
+    c.via("via2", lb["a"][1], y_F); c.via("via2", lb["b"][1], y_S)
+    for p_, _ in duts:
+        c.via("via2", p_["force"][1], y_F)
+        c.via("via2", p_["sense"][1], y_S)
+    x0 = blb[0] - 200
+    c.wire("metal3", x0, y_F, x_end, y_F)
+    c.wire("metal3", x0, y_S, x_end, y_S)
+    # vss: one rail under the row
+    c.wire("metal1", blb[0], y_vss, x_end, y_vss, M1HW)
+    # vdd: rail above the tallest cell, fed from each cell
+    y_top = max(b[3] for _, b in duts + [(None, blb)]) + 300
+    c.wire("metal1", lb["vdd"][1], lb["vdd"][2], lb["vdd"][1], y_top, M1HW)
+    for p_, _ in duts:
+        c.wire("metal1", p_["vdd"][1], p_["vdd"][2], p_["vdd"][1], y_top, M1HW)
+    c.wire("metal1", lb["vdd"][1], y_top, duts[-1][0]["vdd"][1], y_top, M1HW)
+    # ports
+    c.port("force", "metal3", x0 + 60, y_F)
+    c.port("sense", "metal3", x0 + 60, y_S)
+    c.port("lb", "metal2", lb["en"][1], lb["en"][2])
+    c.port("lb_b", "metal2", lb["en_b"][1], lb["en_b"][2])
+    for i, (p_, _) in enumerate(duts):
+        c.port(f"n{i}", "metal3", p_["node"][1], p_["node"][2])
+        c.port(f"en{i}", "metal3", p_["en"][1], p_["en"][2])
+        c.port(f"en{i}_b", "metal3", p_["en_b"][1], p_["en_b"][2])
+    c.port("vdd", "metal1", lb["vdd"][1], y_top, "power")
+    c.port("vss", "metal1", blb[0] + 30, y_vss, "ground")
+    return c.save()
+
+
 CELLDEFS = {
     "tg_s": (lambda: tg("tg_s", "n_1_028", "p_2_028"), "tg", {"wn": "1u", "wp": "2u"}),
     "tg_l": (lambda: tg("tg_l", "n_10_028", "p_20_028"), "tg", {"wn": "10u", "wp": "20u"}),
@@ -498,6 +553,7 @@ CELLDEFS = {
     "mom_u": (lambda: mom(*MOM_UNIT), None, {}),
     "mom_x2": (lambda: mom_array("mom_x2", 2), None, {}),
     "mom_x4": (lambda: mom_array("mom_x4", 4), None, {}),
+    "kblock": (lambda: kblock("kblock"), "kelvin", {}),
     "dl0": (lambda: dlite("dl0", 1, 1), "dlite_sf", {}),
     "dl1": (lambda: dlite("dl1", 2, 1), "dlite_sf", {}),
     "dl2": (lambda: dlite("dl2", 1, 2), "dlite_sf", {}),
