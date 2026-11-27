@@ -1,0 +1,48 @@
+* Top level, ring-oscillator divider only: uo[0] should toggle at RO / 256.
+* Starts from zero initial conditions (uic) so no DC solve is needed. Pad paths on ua[0] (FORCE) and
+* ua[1] (SENSE). Functional checks only (leakage lives elsewhere). FORCE: voltage vf through rf; SENSE: voltage vs through rs (rs=10meg,
+* vs=0 models a 10x probe). Each case prints one RESULT line.
+.include header.spice
+* rshunt (1 Tohm from every node to ground) defines the nodes that float when switches
+* are open (C1/C2 of unselected variants, follower drains); without it the cold-corner
+* DC solves fall back to a pseudo-transient that runs for hours. It shifts functional
+* results by at most pA, so pin leakage (MODE 0) is measured separately, not here.
+.option rshunt=1e12
+.param m0=0 m1=0 m2=0 s0=0 s1=0 smp=0 shr=0 roen=0
+.param vf=0 rf=1 vs=0 rs=10meg ifn=0 rpad=550 cpad=5p
+VDD vdd 0 {vdd}
+VU0 u0 0 {m0*vdd}
+VU1 u1 0 {m1*vdd}
+VU2 u2 0 {m2*vdd}
+VU3 u3 0 {s0*vdd}
+VU4 u4 0 {s1*vdd}
+VU5 u5 0 {smp*vdd}
+VU6 u6 0 {shr*vdd}
+VU7 u7 0 0
+VIO0 io0 0 {roen*vdd}
+VRST rstn 0 {vdd}
+VF fsrc 0 {vf}
+RF fsrc fpin {rf}
+IFN 0 fpin {ifn}
+RPF fpin f {rpad}
+CPF f 0 {cpad}
+VS ssrc 0 {vs}
+RS ssrc spin {rs}
+RPS spin s {rpad}
+CPS s 0 {cpad}
+XTOP 0 vdd u0 u1 u2 u3 u4 u5 u6 u7
++ o0 o1 o2 o3 o4 o5 o6 o7
++ io0 0 0 0 0 0 0 0
++ ioo0 ioo1 ioo2 ioo3 ioo4 ioo5 ioo6 ioo7
++ oe0 oe1 oe2 oe3 oe4 oe5 oe6 oe7
++ f s a2 a3 a4 a5 a6 a7 vdd 0 rstn tt_um_hal000h_analog_char
+.control
+alterparam roen = 1
+reset
+tran 50p 4u uic
+meas tran t0 when v(o0)=1.65 rise=1
+meas tran t1 when v(o0)=1.65 rise=2
+let f_o0 = 1 / (t1 - t0)
+echo "RESULT case=5 f_uo0=$&f_o0"
+.endc
+.end

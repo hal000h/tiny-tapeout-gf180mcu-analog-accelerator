@@ -118,8 +118,11 @@ def ro(outs, results: Path):
     return rows
 
 
-def top(outs, results: Path):
-    """Top-level mode checks: one row per RESULT line, plus pass/fail against simple expectations."""
+def top(outs, results: Path, name="top"):
+    """Top-level mode checks: one row per RESULT line, plus pass/fail against simple expectations.
+
+    Writes results/<name>.csv (tb_top_ro uses name="top_ro").
+    """
     pat = re.compile(r"(\w+)=([-+0-9.eE]+)")
     rows = []
     for corner, temp, d, stdout in outs:
@@ -138,7 +141,7 @@ def top(outs, results: Path):
                     ok = False
                 rows.append(dict(corner=corner, temp=temp, case=c, ok=ok,
                                  values=" ".join(f"{k}={v:.4g}" for k, v in p.items())))
-    _write(results / "top.csv", rows)
+    _write(results / f"{name}.csv", rows)
     return rows
 
 

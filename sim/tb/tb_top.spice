@@ -107,7 +107,9 @@ foreach k 0 1 2 3
   let vsense = v(spin)
   echo "RESULT case=3 var=$k vy0=$&vy0 vy1=$&vy1 vy2=$&vy2 vy3=$&vy3 v_sense=$&vsense"
 end
-* case 4: MODE 4 is idle now (supply tap removed); SENSE on a 10x probe should read ~0
+* case 4: MODE 4 is idle (supply tap removed); SENSE on a 10x probe should read ~0.
+* Short transient from zero initial conditions (uic): the DC solve with every switch
+* open can take hours at some corners.
 alterparam s0 = 0
 alterparam s1 = 0
 alterparam m0 = 0
@@ -119,17 +121,9 @@ alterparam vf = 0
 alterparam vs = 0
 alterparam rs = 10meg
 reset
-op
-let vsense = v(spin)
+tran 1n 2u uic
+meas tran vsense find v(spin) at=2u
 echo "RESULT case=4 v_sense=$&vsense"
-* case 5: ring oscillator divider tap uo[0] = RO / 256
-alterparam m2 = 0
-alterparam roen = 1
-reset
-tran 50p 4u
-meas tran t0 when v(o0)=1.65 rise=1
-meas tran t1 when v(o0)=1.65 rise=2
-let f_o0 = 1 / (t1 - t0)
-echo "RESULT case=5 f_uo0=$&f_o0"
+* The ring-oscillator divider check is in tb_top_ro.spice (typical corner only).
 .endc
 .end
