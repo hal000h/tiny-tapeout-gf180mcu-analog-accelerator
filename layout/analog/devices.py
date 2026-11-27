@@ -14,11 +14,11 @@ GEN = HERE / "gen"
 # name: (generator, parameters). W/L in um. nf = fingers (W is per finger in the generator).
 DEVICES = {
     "n_1_028":   ("nfet_03v3", "w 1.0 l 0.28 nf 1 guard 0 diffcov 70 topc 0 botc 1"),     # TG small NMOS
-    "n_1_028d":  ("nfet_03v3", "w 1.0 l 0.28 nf 1 guard 0 diffcov 70"),  # DUT n small
+    "n_1_028d":  ("nfet_03v3", "w 1.0 l 0.28 nf 1 guard 0 diffcov 70 topc 1 botc 0"),  # DUT n small
     "p_2_028":   ("pfet_03v3", "w 2.0 l 0.28 nf 1 guard 0 diffcov 70 topc 1 botc 0"),     # TG small PMOS
-    "p_1_028":   ("pfet_03v3", "w 1.0 l 0.28 nf 1 guard 0 diffcov 70"),     # DUT p small
-    "n_10_1":    ("nfet_03v3", "w 10.0 l 1.0 nf 1 guard 0 diffcov 70"),     # DUT n large
-    "p_10_1":    ("pfet_03v3", "w 10.0 l 1.0 nf 1 guard 0 diffcov 70"),     # DUT p large
+    "p_1_028":   ("pfet_03v3", "w 1.0 l 0.28 nf 1 guard 0 diffcov 70 topc 0 botc 1"),     # DUT p small
+    "n_10_1":    ("nfet_03v3", "w 10.0 l 1.0 nf 1 guard 0 diffcov 70 topc 1 botc 0"),     # DUT n large
+    "p_10_1":    ("pfet_03v3", "w 10.0 l 1.0 nf 1 guard 0 diffcov 70 topc 0 botc 1"),     # DUT p large
     "n_10_028":  ("nfet_03v3", "w 2.5 l 0.28 nf 4 guard 0 diffcov 70 topc 0 botc 1"),     # TG large NMOS (4 x 2.5 = 10 um)
     "p_20_028":  ("pfet_03v3", "w 5.0 l 0.28 nf 4 guard 0 diffcov 70 topc 1 botc 0"),     # TG large PMOS (4 x 5 = 20 um)
     "p_16_05":   ("pfet_03v3", "w 4.0 l 0.5 nf 4 guard 0 diffcov 70 botc 0"),      # follower PMOS (4 x 4 = 16 um)

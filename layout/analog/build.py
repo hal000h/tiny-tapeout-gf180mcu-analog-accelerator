@@ -25,6 +25,27 @@ TAP_H = 60  # half-size of a body-tap diffusion (0.6 um)
 GATE_CLEAR = 62  # gate via pad edge to S/D contact: 0.31 um = 0.055 um m1 overhang + 0.255 um spacing
 
 
+def ports(cell):
+    """{port: (layer, x, y)} from the labels of cells/<cell>.mag (label centre)."""
+    out = {}
+    for l in (CELLS / f"{cell}.mag").read_text().splitlines():
+        if l.startswith("flabel"):
+            t = l.split()
+            out[t[-1]] = (t[1], (int(t[2]) + int(t[4])) // 2, (int(t[3]) + int(t[5])) // 2)
+    return out
+
+
+def cell_bbox(cell):
+    """Bounding box of the drawn geometry in cells/<cell>.mag (own rects only, not subcells)."""
+    xs, ys = [], []
+    layer = None
+    for l in (CELLS / f"{cell}.mag").read_text().splitlines():
+        if l.startswith("<< "): layer = l[3:-3]
+        elif l.startswith("rect ") and layer not in ("checkpaint",):
+            v = [int(a) for a in l.split()[1:5]]; xs += [v[0], v[2]]; ys += [v[1], v[3]]
+    return min(xs), min(ys), max(xs), max(ys)
+
+
 def ctr(b):
     return ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2)
 
@@ -41,6 +62,13 @@ class Cell:
         t = dv.terminals(dev)
         sh = lambda b: (b[0] + x, b[1] + y, b[2] + x, b[3] + y)
         return {k: ([sh(b) for b in v] if k != "bbox" else sh(v)) for k, v in t.items()}
+
+    def sub(self, cell, x, y, inst):
+        """Place my own cell cells/<cell>.mag at (x, y); return its ports and bbox shifted."""
+        self.cmds += [f"box {x} {y} {x} {y}", f"getcell {cell} child 0 0", f"identify {inst}"]
+        pr = {k: (v[0], v[1] + x, v[2] + y) for k, v in ports(cell).items()}
+        b = cell_bbox(cell)
+        return pr, (b[0] + x, b[1] + y, b[2] + x, b[3] + y)
 
     def rect(self, layer, x1, y1, x2, y2):
         self.cmds += [f"box {min(x1,x2)} {min(y1,y2)} {max(x1,x2)} {max(y1,y2)}", f"paint {layer}"]
@@ -94,6 +122,10 @@ class Cell:
         self.rect(layer, min(x1, x2) - hw, min(y1, y2) - hw, max(x1, x2) + hw, max(y1, y2) + hw)
 
     def port(self, name, layer, x, y, use="signal"):
+        """Port label on `layer` at (x, y). A patch of the layer is painted under it: Magic only
+        makes a port from a label sitting on the cell's own paint, not on a subcell's."""
+        hw = M1HW if layer == "metal1" else W2
+        self.cmds += [f"box {x-hw} {y-hw} {x+hw} {y+hw}", f"paint {layer}"]
         self.cmds += [f"box {x-10} {y-10} {x+10} {y+10}", f"label {name} FreeSans 0.1u -{layer}",
                       "port make", f"port use {use}", "port class bidirectional"]
 
@@ -221,10 +253,96 @@ def sf(name):
     return c.save()
 
 
+def dut(name, dev, kind):
+    """Kelvin test device: force switch (tg_l) and sense switch (tg_s) to a diode-connected
+    device. Ports: force, sense, node (device drain/gate), en, en_b, vdd, vss.
+
+    kind 'n': NMOS, source to vss; 'p': PMOS in its own well, source and body to vdd.
+    """
+    c = Cell(name)
+    pl, bl = c.sub("tg_l", 0, 0, "XF")
+    ps0 = ports("tg_s"); bs0 = cell_bbox("tg_s")
+    dy = pl["vss"][2] - ps0["vss"][2]                      # align the vss rails
+    xs = bl[2] - bs0[0] + 300
+    ps, bs = c.sub("tg_s", xs, dy, "XS")
+    y_vss = pl["vss"][2]
+    # node bus on metal3 at the height of tg_l's own b-finger strap (same net, mid - 100);
+    # tg_s's b line spans that height once the vss rails are aligned
+    y_node = pl["b"][2] - 100
+    xb_l, xb_s = pl["b"][1], ps["b"][1]
+    for x in (xb_l, xb_s): c.via("via2", x, y_node)
+    # device right of tg_s
+    t = dv.terminals(dev); db = t["bbox"]
+    xd0 = bs[2] + 400 - db[0]
+    drain0 = t["sd"][0]
+    yd0 = y_node - ctr(drain0)[1]                          # drain contact centred on the node bus,
+    yd0 = max(yd0, y_vss + TAP_H + 200 - db[1])            # but 1 um clear of the vss tap strip
+    assert drain0[1] + yd0 <= y_node <= drain0[3] + yd0, "node bus outside the drain contact"
+    d = c.use(dev, xd0, yd0, "XM")
+    xdr, ydr = ctr(d["sd"][0]); xso, yso = ctr(d["sd"][1])
+    c.via("via1", xdr, y_node); c.via("via2", xdr, y_node)
+    c.wire("metal3", xb_l, y_node, xdr, y_node)
+    # gate -> drain: poly out to the left of the drain column, then metal1 to the drain
+    g = d["gate"][0]
+    xg = d["sd"][0][0] - 180
+    gx, gy = ctr(g)
+    c.rect("polysilicon", xg - 37, gy - 28, gx, gy + 28)
+    c.rect("polysilicon", xg - 37, gy - 37, xg + 37, gy + 37)
+    c.rect("polycontact", xg - 23, gy - 23, xg + 23, gy + 23)
+    c.rect("metal1", xg - 34, gy - 34, xg + 34, gy + 34)
+    c.wire("metal1", xg, gy, xg, ydr, M1HW)
+    c.wire("metal1", xg, ydr, xdr, ydr, M1HW)
+    # the device's own gate-contact metal1 is otherwise unused: grow it away from the
+    # device to the 0.1444 um^2 minimum area
+    if ctr(g)[1] > ydr:
+        c.rect("metal1", g[0] - 11, g[1], g[2] + 11, g[1] + 85)
+    else:
+        c.rect("metal1", g[0] - 11, g[3] - 85, g[2] + 11, g[3])
+    # supplies
+    x_end = d["bbox"][2] + 200
+    # vss tap strips only where the TG cells have none (their own strips already hold contacts)
+    c.tap_row("psub", bl[2] + 120, bs[0] - 120, y_vss)
+    c.tap_row("psub", bs[2] + 120, x_end - 60, y_vss)
+    c.wire("metal1", bl[0], y_vss, x_end, y_vss, M1HW)
+    y_vdd_l, y_vdd_s = pl["vdd"][2], ps["vdd"][2]
+    xj = bl[2] + 150                                       # vdd jumper in the gap
+    c.wire("metal1", pl["vdd"][1], y_vdd_l, xj, y_vdd_l, M1HW)
+    c.wire("metal1", xj, y_vdd_l, xj, y_vdd_s, M1HW)
+    c.wire("metal1", xj, y_vdd_s, ps["vdd"][1], y_vdd_s, M1HW)
+    if kind == "n":
+        c.wire("metal1", xso, yso, xso, y_vss, M1HW)       # source down to vss
+    else:
+        y_top = max(y_vdd_l, yso + 400)
+        c.wire("metal1", xso, yso, xso, y_top, M1HW)       # source up to vdd
+        c.wire("metal1", xj, y_vdd_l, xj, y_top, M1HW)
+        c.wire("metal1", xj, y_top, xso, y_top, M1HW)
+        c.tap("nsub", xso + 220, yso)                      # well tap, joined to the source
+        c.wire("metal1", xso, yso, xso + 220, yso, M1HW)
+        c.rect("nwell", d["bbox"][0] - 80, d["bbox"][1] - 80, xso + 220 + TAP_H + 80, d["bbox"][3] + 80)
+    # en / en_b: leads joined on metal3
+    for k in ("en", "en_b"):
+        (_, x1, y1), (_, x2, y2) = pl[k], ps[k]
+        y = min(y1, y2) - 20 if k == "en" else max(y1, y2) + 20
+        c.wire("metal2", x1, y1, x1, y); c.wire("metal2", x2, y2, x2, y)
+        c.via("via2", x1, y); c.via("via2", x2, y)
+        c.wire("metal3", x1, y, x2, y)
+        c.port(k, "metal3", (x1 + x2) // 2, y)
+    c.port("force", "metal2", pl["a"][1], pl["a"][2])
+    c.port("sense", "metal2", ps["a"][1], ps["a"][2])
+    c.port("node", "metal3", (xb_s + xdr) // 2, y_node)
+    c.port("vss", "metal1", bl[0] + 30, y_vss, "ground")
+    c.port("vdd", "metal1", xj, (y_vdd_l + y_vdd_s) // 2, "power")
+    return c.save()
+
+
 CELLDEFS = {
     "tg_s": (lambda: tg("tg_s", "n_1_028", "p_2_028"), "tg", {"wn": "1u", "wp": "2u"}),
     "tg_l": (lambda: tg("tg_l", "n_10_028", "p_20_028"), "tg", {"wn": "10u", "wp": "20u"}),
     "sf": (lambda: sf("sf"), "sf_p", {}),
+    "dut_n_s": (lambda: dut("dut_n_s", "n_1_028d", "n"), "dut_n", {"w": "1u", "l": "0.28u"}),
+    "dut_n_l": (lambda: dut("dut_n_l", "n_10_1", "n"), "dut_n", {"w": "10u", "l": "1u"}),
+    "dut_p_s": (lambda: dut("dut_p_s", "p_1_028", "p"), "dut_p", {"w": "1u", "l": "0.28u"}),
+    "dut_p_l": (lambda: dut("dut_p_l", "p_10_1", "p"), "dut_p", {"w": "10u", "l": "1u"}),
 }
 
 
@@ -318,7 +436,11 @@ def schematic(subckt, params, name):
 if __name__ == "__main__":
     name = sys.argv[1]
     build, _, _ = CELLDEFS[name]
-    run_magic([f"addpath {dv.GEN}"] + build(), f"{name}_build")
+    # start from an empty cell: `load` would otherwise read the previous .mag and the new
+    # geometry would be painted on top of the old
+    for f in CELLS.glob(f"{name}.*"):
+        f.unlink()
+    run_magic([f"addpath {dv.GEN}", f"addpath {CELLS}"] + build(), f"{name}_build")
     drc, whys = check(name)
     print("DRC:", drc)
     for w in whys[:20]: print("  ", w[:200])
