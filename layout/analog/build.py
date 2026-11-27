@@ -168,7 +168,8 @@ def tg(name, ndev, pdev):
 
     NMOS at the bottom with a vss rail and substrate taps below it; PMOS above inside an
     n-well extended over a vdd rail with well taps. a/b: vertical metal2 joining the S/D
-    columns; en (NMOS gates) leaves downward, en_b (PMOS gates) upward, both on metal2.
+    columns. en and en_b both end above the vdd rail (en climbs the left edge), so the cell
+    is controlled from its top.
     """
     c = Cell(name)
     nb, pb = dv.terminals(ndev)["bbox"], dv.terminals(pdev)["bbox"]
@@ -208,11 +209,16 @@ def tg(name, ndev, pdev):
     c.tap_row("psub", min(xs_all), max(xs_all), y_vss)
     c.tap_row("nsub", min(xs_all), max(xs_all), y_vdd)
     c.rect("nwell", p["bbox"][0], p["bbox"][1], p["bbox"][2], y_vdd + TAP_H + 80)
-    # gate leads past the rails (metal2 crosses the metal1 rails)
-    c.wire("metal2", vn[0][0], y_en, vn[0][0], y_vss - 100)
-    c.wire("metal2", vp[0][0], y_enb, vp[0][0], y_vdd + 100)
-    c.port("en", "metal2", vn[0][0], y_vss - 80)
-    c.port("en_b", "metal2", vp[0][0], y_vdd + 80)
+    # gate leads, both ending above the vdd rail so a cell is driven from its top edge:
+    # en_b straight up; en sideways under the NMOS, then up the left edge (metal2 crosses
+    # the metal1 rails)
+    x_l = xs_all[0] - PAD_HX - 56 - W2 - 40     # 0.28 um + margin left of the a-column pads
+    y_top = y_vdd + 100
+    c.wire("metal2", vn[0][0], y_en, x_l, y_en)
+    c.wire("metal2", x_l, y_en, x_l, y_top)
+    c.wire("metal2", vp[0][0], y_enb, vp[0][0], y_top)
+    c.port("en", "metal2", x_l, y_top - 20)
+    c.port("en_b", "metal2", vp[0][0], y_top - 20)
     c.port("vss", "metal1", x0 + 30, y_vss, "ground")
     c.port("vdd", "metal1", x0 + 30, y_vdd, "power")
     return c.save()
@@ -222,7 +228,7 @@ def sf(name):
     """PMOS source follower (body = source, own n-well) with an NMOS switch in its drain.
 
     Ports: in (PMOS gates, metal2 strap on top), out (sources + well, metal3 strap),
-    en (switch gate, metal2), vss (metal1 rail with substrate taps).
+    en (switch gate, metal2, ending above the gate strap), vss (metal1 rail with taps).
     """
     c = Cell(name)
     pb = dv.terminals("p_16_05")["bbox"]
@@ -254,16 +260,22 @@ def sf(name):
     n = c.use("n_2_028", ctr(drn[0])[0] - ctr(dv.terminals("n_2_028")["sd"][0])[0], ny, "MN")
     (xd, ydn), (xs_, ysn) = ctr(n["sd"][0]), ctr(n["sd"][1])
     c.via("via1", xd, ydn); c.wire("metal2", xd, ydn, xd, yd)
-    gx, gy = c.poly_gate(n["gate"][0], n["bbox"][0] - 200)
+    # gate extended in poly far enough left that its metal2 lead can rise past the PMOS
+    left_m2 = min(ctr(src[0])[0], gv[0][0]) - PAD_HX
+    gx, gy = c.poly_gate(n["gate"][0], min(n["bbox"][0] - 200, left_m2 - 56 - W2 - 20))
     y_vss = min(gy, ysn - 300) - PAD_HY - 200
     c.via("via1", xs_, ysn); c.wire("metal2", xs_, ysn, xs_, y_vss); c.via("via1", xs_, y_vss)
     x0 = min(xt, n["bbox"][0]) - 40; x1 = max(n["bbox"][2], xs_) + 120
     c.wire("metal1", x0, y_vss, x1, y_vss, M1HW)
     c.tap_row("psub", xd - 120, xs_ + 120, y_vss)
-    # en: straight down on metal2 from the extended gate's via, past the rail
+    # en: up the left side on metal2 from the extended gate's via to above the PMOS gate
+    # strap, so the cell is controlled from its top; it must clear the PMOS metal2 (source
+    # via pads on column 0, gate strap)
     xe = gx
-    c.wire("metal2", xe, gy, xe, y_vss - 120)
-    c.port("en", "metal2", xe, y_vss - 100)
+    assert xe + W2 + 56 <= left_m2, "en lead too close to the PMOS metal2"
+    y_top = max(v[1] for v in gv) + PAD_HY + 150
+    c.wire("metal2", xe, gy, xe, y_top)
+    c.port("en", "metal2", xe, y_top - 20)
     c.port("vss", "metal1", x0 + 30, y_vss, "ground")
     c.port("in", "metal2", gv[0][0], gv[0][1])
     c.port("out", "metal3", ctr(src[0])[0], ys)
@@ -336,10 +348,11 @@ def dut(name, dev, kind):
         c.tap("nsub", xso + 220, yso)                      # well tap, joined to the source
         c.wire("metal1", xso, yso, xso + 220, yso, M1HW)
         c.rect("nwell", d["bbox"][0] - 80, d["bbox"][1] - 80, xso + 220 + TAP_H + 80, d["bbox"][3] + 80)
-    # en / en_b: leads joined on metal3
-    for k in ("en", "en_b"):
+    # en / en_b: both pairs of leads end at the switches' tops; join them on metal3 above
+    # the cell, en first and en_b 1 um higher (metal3 crosses the other pair's metal2 leads)
+    y_en = max(pl["en"][2], ps["en"][2]) + 120
+    for k, y in (("en", y_en), ("en_b", y_en + 200)):
         (_, x1, y1), (_, x2, y2) = pl[k], ps[k]
-        y = min(y1, y2) - 20 if k == "en" else max(y1, y2) + 20
         c.wire("metal2", x1, y1, x1, y); c.wire("metal2", x2, y2, x2, y)
         c.via("via2", x1, y); c.via("via2", x2, y)
         c.wire("metal3", x1, y, x2, y)
@@ -361,32 +374,32 @@ TIP_GAP = 80                # 0.4 um from a finger tip to the opposite bus
 def mom(name, nfing, length_um):
     """MOM capacitor: nfing interdigitated vertical fingers of length_um on metal1-metal4.
 
-    Plate A (the signal plate): bottom bus and the fingers rising from it, so it faces the
-    switches below; plate B (to vss): top bus and its fingers. Same pattern on all four
-    layers; buses joined by via arrays. Ports: A and B on metal4 at the bus centres.
+    Plate A (the signal plate): top bus and the fingers hanging from it, so it faces the
+    switch row above; plate B (to vss): bottom bus and its fingers. Same pattern on all
+    four layers; buses joined by via arrays. Ports: A and B on metal4 at the bus centres.
     """
     c = Cell(name)
     pitch = FING_W + FING_S
     width = nfing * pitch - FING_S
     L = int(length_um * 200)
-    y_b0, y_b1 = 0, BUS_W                         # bottom bus (A)
-    y_t0, y_t1 = BUS_W + L + TIP_GAP, 2 * BUS_W + L + TIP_GAP   # top bus (B)
+    y_b0, y_b1 = 0, BUS_W                         # bottom bus (B)
+    y_t0, y_t1 = BUS_W + L + TIP_GAP, 2 * BUS_W + L + TIP_GAP   # top bus (A)
     for layer in MOM_LAYERS:
         c.rect(layer, 0, y_b0, width, y_b1)
         c.rect(layer, 0, y_t0, width, y_t1)
         for i in range(nfing):
             x = i * pitch
-            if i % 2 == 0:   # A finger, from the bottom bus up
-                c.rect(layer, x, y_b1, x + FING_W, y_t0 - TIP_GAP)
-            else:            # B finger, from the top bus down
+            if i % 2 == 0:   # A finger, from the top bus down
                 c.rect(layer, x, y_b1 + TIP_GAP, x + FING_W, y_t0)
+            else:            # B finger, from the bottom bus up
+                c.rect(layer, x, y_b1, x + FING_W, y_t0 - TIP_GAP)
     # via arrays joining the four bus layers, every 1.12 um along each bus
     for yc in ((y_b0 + y_b1) // 2, (y_t0 + y_t1) // 2):
         for x in range(60, width - 60, 224):
             for v, h in (("via1", 26), ("via2", 28), ("via3", 28)):
                 c.rect(v, x - h, yc - h, x + h, yc + h)
-    c.port("A", "metal4", width // 2, (y_b0 + y_b1) // 2)
-    c.port("B", "metal4", width // 2, (y_t0 + y_t1) // 2)
+    c.port("A", "metal4", width // 2, (y_t0 + y_t1) // 2)
+    c.port("B", "metal4", width // 2, (y_b0 + y_b1) // 2)
     return c.save()
 
 
@@ -413,8 +426,8 @@ def mom_array(name, n):
                 c.rect(layer, i * step - FING_S, 0, i * step, BUS_W)
                 c.rect(layer, i * step - FING_S, y_t0, i * step, y_t1)
     total = n * step - FING_S
-    c.port("A", "metal4", total // 2, BUS_W // 2)
-    c.port("B", "metal4", total // 2, (y_t0 + y_t1) // 2)
+    c.port("A", "metal4", total // 2, (y_t0 + y_t1) // 2)
+    c.port("B", "metal4", total // 2, BUS_W // 2)
     return c.save()
 
 
@@ -425,61 +438,56 @@ def dlite(name, n1, n2):
     """D-lite variant: sample switch TS (vin->x), share switch TH (x->y), C1 = n1 units on x,
     C2 = n2 units on y, PMOS follower SF on y driving `sense`.
 
-    Bottom row: TS, TH, SF with their vss rails aligned; C1 above TS/TH and C2 above SF,
-    each with its signal plate (A) on the bottom bus. x and y run on metal3 straight up into
-    those buses; the vss plates (B, top buses) are bridged on metal4 and brought down the
-    left side to the vss rail.
+    Top row: TS, TH, SF on one vss rail, with every control lead ending at the row's top so
+    the cell is driven from above. Below: C1 under TS/TH and C2 under SF, signal plates (A)
+    on their top buses; x and y run straight down into them on metal3. The vss plates
+    (bottom buses) are bridged on metal4 and brought up the left side to the vss rail.
     Ports: vin, sense, sample, sample_b, share, share_b, en, vdd, vss.
     """
     c = Cell(name)
-    pts = ports("tg_s"); bts = cell_bbox("tg_s")
+    bts = cell_bbox("tg_s")
     psf0 = ports("sf"); bsf0 = cell_bbox("sf")
     GAP = 300
     ts, bts_ = c.sub("tg_s", 0, 0, "XTS")
-    xth = bts[2] - bts[0] + GAP
-    th, bth = c.sub("tg_s", xth, 0, "XTH")
+    th, bth = c.sub("tg_s", bts[2] - bts[0] + GAP, 0, "XTH")
     y_vss = ts["vss"][2]
-    # x: TS.b <-> TH.a (metal3 at y_x), then up at x_x into C1's A bus
+    ysf = y_vss - psf0["vss"][2]                            # SF on the same vss rail
+    # x: TS.b <-> TH.a on metal3, then down at x_x into C1's top (A) bus
     y_x = ts["b"][2] - 126
     for k, cl in (("b", ts), ("a", th)):
         c.via("via2", cl[k][1], y_x)
     c.wire("metal3", ts["b"][1], y_x, th["a"][1], y_x)
     x_x = (bts_[2] + bth[0]) // 2
-    # caps
     c1, c2 = MOM_CELL[n1], MOM_CELL[n2]
     bc1, bc2 = cell_bbox(c1), cell_bbox(c2)
-    ysf = y_vss - psf0["vss"][2]                            # SF aligned to the same vss rail
-    y_cap = max(bts_[3], bth[3], bsf0[3] + ysf) + 400       # caps clear the tallest cell
+    y_cap_top = min(bts_[1], bth[1], bsf0[1] + ysf) - 400   # caps clear the lowest cell
     xc1 = min(bts_[0], x_x - 200) - bc1[0]
-    C1p, C1b = c.sub(c1, xc1, y_cap - bc1[1], "XC1")
-    c.wire("metal3", x_x, y_x, x_x, C1b[1] + 60)            # into C1's bottom (A) bus
-    # SF under C2, right of TH and of C1
-    # SF far enough right that C2 (which starts 1.5 um left of SF, so the y route can rise
-    # into it) still clears C1 by 0.6 um
+    C1p, C1b = c.sub(c1, xc1, y_cap_top - bc1[3], "XC1")
+    c.wire("metal3", x_x, y_x, x_x, C1b[3] - 60)
+    # SF right of TH and far enough right that C2 (starting 1.5 um left of SF, so the y
+    # route can drop into it) clears C1
     xsf = max(bth[2] + GAP, C1b[2] + 1300) - bsf0[0]
     sf_, bsf = c.sub("sf", xsf, ysf, "XSF")
-    xc2 = bsf[0] - 300 - bc2[0]
-    C2p, C2b = c.sub(c2, xc2, y_cap - bc2[1], "XC2")
-    # y: TH.b -> metal3 east at y_y -> up at x_y (left of SF, under C2) into C2's A bus;
-    # branch to SF.in at its gate strap
+    C2p, C2b = c.sub(c2, bsf[0] - 300 - bc2[0], y_cap_top - bc2[3], "XC2")
+    # y: TH.b -> metal3 east -> x_y (left of SF, over C2) -> down into C2's bus, and up to
+    # SF.in on the follower's gate strap
     y_y = th["b"][2] + 126
     c.via("via2", th["b"][1], y_y)
     x_y = C2b[0] + 60
     assert x_y < bsf[0] - 100, "y route would run into the follower"
-    c.wire("metal3", th["b"][1], y_y, x_y, y_y)
-    c.wire("metal3", x_y, y_y, x_y, C2b[1] + 60)
     _, xin, yin = sf_["in"]
+    c.wire("metal3", th["b"][1], y_y, x_y, y_y)
+    c.wire("metal3", x_y, C2b[3] - 60, x_y, yin)
     c.via("via2", xin, yin)
     c.wire("metal3", x_y, yin, xin, yin)
-    # vss: B buses (top) bridged on metal4, down the left side to the vss rail
-    y_b = C1b[3] - 60
+    # vss: bottom (B) buses bridged on metal4, up the left side to the vss rail
+    y_b = C1b[1] + 60
     x_vs = C1b[0] - 300
     c.wire("metal4", x_vs, y_b, C2b[2] - 100, y_b)
     c.wire("metal4", x_vs, y_b, x_vs, y_vss)
     for v in ("via3", "via2", "via1"):
         c.via(v, x_vs, y_vss)
-    c.wire("metal1", x_vs, y_vss, bsf[2], y_vss, M1HW)       # one vss rail under the row
-    # vdd: TS and TH rails joined
+    c.wire("metal1", x_vs, y_vss, bsf[2], y_vss, M1HW)
     c.wire("metal1", ts["vdd"][1], ts["vdd"][2], th["vdd"][1] + 100, th["vdd"][2], M1HW)
     c.port("vin", "metal2", ts["a"][1], ts["a"][2])
     c.port("sense", "metal3", sf_["out"][1], sf_["out"][2])
