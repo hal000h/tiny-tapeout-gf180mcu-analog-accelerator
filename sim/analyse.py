@@ -89,6 +89,56 @@ def sf(outs, results: Path):
     return rows
 
 
+DEVS = {0: ("n", 1.0, 0.28), 1: ("n", 10.0, 1.0), 2: ("p", 1.0, 0.28), 3: ("p", 10.0, 1.0)}
+
+
+def devs(outs, results: Path, vdd=3.3, rscope=10e6):
+    """Diode-connected devices: I from the rext drop, V from SENSE; constant-current Vth and Kelvin error.
+
+    Device current is corrected for both scope inputs (rscope on each pin), as the bench analysis
+    must do: without it the SENSE probe current swamps the subthreshold region.
+    """
+    rows = []
+    fig, ax = plt.subplots(1, 2, figsize=(11, 4))
+    for corner, temp, d, _ in outs:
+        for k, (typ, w, l) in DEVS.items():
+            for tag, r, rext in (("lo", "10k", 1e4), ("hi", "1meg", 1e6)):
+                cols = np.loadtxt(d / f"out_{tag}dev{k}", unpack=True)  # wrdata: x,y pairs per vector
+                awg, fpin, spin, node = cols[0], cols[1], cols[3], cols[5 + 2 * k]
+                i_chip = (awg - fpin) / rext - fpin / rscope   # into the FORCE pin
+                i_probe = spin / rscope                        # leaves the node via SENSE + scope
+                vgs = spin if typ == "n" else vdd - spin
+                ia = i_chip - i_probe if typ == "n" else -i_chip + i_probe
+                kel = np.abs(spin - node)
+                on = ia > 1e-9
+                rows.append(dict(corner=corner, temp=temp, dev=f"{typ} {w:g}/{l:g}", rext=r,
+                                 i_max_uA=ia.max() * 1e6, vth_cc_V=_vth_cc(vgs, ia, w, l),
+                                 kelvin_err_max_mV=kel[on].max() * 1e3 if on.any() else np.nan,
+                                 force_drop_max_mV=np.abs(fpin - node)[on].max() * 1e3 if on.any() else np.nan))
+                if corner == "typical" and temp == 27:
+                    m = ia > 0
+                    ax[0].semilogy(vgs[m], ia[m], lw=1, label=f"{typ} {w:g}/{l:g} rext={r}")
+                    ax[1].plot(ia[m] * 1e6, kel[m] * 1e3, lw=1, label=f"{typ} {w:g}/{l:g} rext={r}")
+    ax[0].set_title("Measured |Id| vs |Vgs| (typical 27C)", fontsize=10); ax[0].set_xlabel("|Vgs| from SENSE (V)"); ax[0].set_ylabel("|Id| (A)")
+    ax[1].set_title("Kelvin error |V(sense pin) - V(node)|", fontsize=10); ax[1].set_xlabel("|Id| (uA)"); ax[1].set_ylabel("mV")
+    for a in ax: a.grid(alpha=.3); a.legend(fontsize=6)
+    fig.tight_layout(); fig.savefig(results / "devs.png", dpi=130)
+    _write(results / "devs.csv", rows)
+    return rows
+
+
+def _vth_cc(vgs, i, w, l, i0=100e-9):
+    """Constant-current threshold: |Vgs| where |Id| = i0 * W/L (NaN if not crossed)."""
+    target = i0 * w / l
+    m = np.isfinite(i) & (i > 0)
+    vg, ii = vgs[m], i[m]
+    order = np.argsort(ii)
+    vg, ii = vg[order], ii[order]
+    if ii.size < 2 or not (ii[0] < target < ii[-1]):
+        return np.nan
+    return float(np.interp(np.log(target), np.log(ii), vg))
+
+
 def _write(path: Path, rows):
     with open(path, "w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=list(rows[0]))

@@ -1,0 +1,57 @@
+* Experiment B bench method: AWG -> rext -> FORCE pin; scope ch1 on FORCE pin
+* (current = (V_awg - V_force_pin)/rext), scope ch2 on SENSE pin (device voltage).
+* Pins see the pad path (rpad, cpad); each scope input is a 10x probe (10 Mohm + cprobe).
+.include header.spice
+.param rext=10k rpad=550 cpad=5p rscope=10meg cprobe=10p
+.param e0=1 e1=0 e2=0 e3=0
+VDD vdd 0 {vdd}
+VAWG awg 0 0
+REXT awg fpin {rext}
+CF fpin 0 {cprobe}
+RSF fpin 0 {rscope}
+RFS fpin force {rpad}
+CFP force 0 {cpad}
+RSS sense spin {rpad}
+CSP sense 0 {cpad}
+RSC spin 0 {rscope}
+CSC spin 0 {cprobe}
+VE0 en0 0 {e0*vdd}
+VB0 en0_b 0 {(1-e0)*vdd}
+VE1 en1 0 {e1*vdd}
+VB1 en1_b 0 {(1-e1)*vdd}
+VE2 en2 0 {e2*vdd}
+VB2 en2_b 0 {(1-e2)*vdd}
+VE3 en3 0 {e3*vdd}
+VB3 en3_b 0 {(1-e3)*vdd}
+XA force sense n0 n1 n2 n3 en0 en0_b en1 en1_b en2 en2_b en3 en3_b vdd 0 devarray
+.control
+foreach k 0 1 2 3
+  alterparam e0 = 0
+  alterparam e1 = 0
+  alterparam e2 = 0
+  alterparam e3 = 0
+  if $k = 0
+    alterparam e0 = 1
+  end
+  if $k = 1
+    alterparam e1 = 1
+  end
+  if $k = 2
+    alterparam e2 = 1
+  end
+  if $k = 3
+    alterparam e3 = 1
+  end
+  * lo: rext 10k (high current range); hi: rext 1meg (subthreshold range).
+  * ngspice cannot join two variables in one word, so $k stays last in each name.
+  alterparam rext = 10k
+  reset
+  dc VAWG 0 3.3 0.005
+  wrdata @@OUT@@_lodev$k v(fpin) v(spin) v(n0) v(n1) v(n2) v(n3)
+  alterparam rext = 1meg
+  reset
+  dc VAWG 0 3.3 0.005
+  wrdata @@OUT@@_hidev$k v(fpin) v(spin) v(n0) v(n1) v(n2) v(n3)
+end
+.endc
+.end

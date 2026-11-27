@@ -1,0 +1,24 @@
+* Experiment B: diode-connected test devices with Kelvin force/sense switches.
+* Current enters (NMOS) or leaves (PMOS) the device node through the large force
+* switch; the small sense switch carries ~no current, so V(sense) = V(node).
+
+.subckt dut_n force sense node en en_b vdd vss w=1u l=0.28u
+XF force node en en_b vdd vss tg wn=10u wp=20u l=0.28u
+XS sense node en en_b vdd vss tg wn=1u wp=2u l=0.28u
+XM node node vss vss nmos3 w={w} l={l}
+.ends
+
+.subckt dut_p force sense node en en_b vdd vss w=1u l=0.28u
+XF force node en en_b vdd vss tg wn=10u wp=20u l=0.28u
+XS sense node en en_b vdd vss tg wn=1u wp=2u l=0.28u
+XM node node vdd vdd pmos3 w={w} l={l}
+.ends
+
+* 0: NMOS 1/0.28, 1: NMOS 10/1, 2: PMOS 1/0.28, 3: PMOS 10/1 (W/L in um).
+* n0..n3 expose the device nodes for simulation probing only.
+.subckt devarray force sense n0 n1 n2 n3 en0 en0_b en1 en1_b en2 en2_b en3 en3_b vdd vss
+X0 force sense n0 en0 en0_b vdd vss dut_n w=1u l=0.28u
+X1 force sense n1 en1 en1_b vdd vss dut_n w=10u l=1u
+X2 force sense n2 en2 en2_b vdd vss dut_p w=1u l=0.28u
+X3 force sense n3 en3 en3_b vdd vss dut_p w=10u l=1u
+.ends
