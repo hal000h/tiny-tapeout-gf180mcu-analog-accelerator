@@ -2,5 +2,5 @@
 # Tools live in a user-space micromamba env; delete ~/eda to remove everything.
 export EDA_ROOT="$HOME/eda"
 export PDK_ROOT="$EDA_ROOT/pdk"
-export PDK=sky130A
+export PDK=gf180mcuD
 export PATH="$EDA_ROOT/env/bin:$HOME/.local/bin:$PATH"
