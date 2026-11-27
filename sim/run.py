@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Run sim/tb testbenches across gf180mcuD corners and temperatures.
+
+Usage: python run.py {ron,dlite} [--quick] [--corners ff,ss] [--temps 27,85]
+Writes raw ngspice logs to sim/work/ and CSV/PNG results to sim/results/.
+--quick runs only the typical corner at 27 C; --corners/--temps pick a subset.
+"""
+import argparse, csv, itertools, os, re, subprocess
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PDK_NGSPICE = Path(os.environ.get("PDK_ROOT", Path.home() / "eda/pdk")) / "gf180mcuD/libs.tech/ngspice"
+NGSPICE = os.environ.get("NGSPICE", str(Path.home() / "eda/env/bin/ngspice"))
+CORNERS = ["typical", "ff", "ss", "fs", "sf"]
+TEMPS = [-40, 27, 85]
+WORK, RESULTS = HERE / "work", HERE / "results"
+
+
+def render(tb: str, corner: str, temp: int) -> Path:
+    """Write header + testbench with placeholders filled into work/<tb>_<corner>_<temp>/."""
+    d = WORK / f"{tb}_{corner}_{temp}"
+    d.mkdir(parents=True, exist_ok=True)
+    out = d / "out"
+    subs = {"@@PDK_NGSPICE@@": str(PDK_NGSPICE), "@@CORNER@@": corner,
+            "@@TEMP@@": str(temp), "@@OUT@@": str(out)}
+    for name in ("header.spice", f"tb_{tb}.spice"):
+        s = (HERE / "tb" / name).read_text()
+        for k, v in subs.items():
+            s = s.replace(k, v)
+        s = s.replace("../cells/", str(HERE / "cells") + "/")
+        (d / name).write_text(s)
+    return d
+
+
+def run(tb: str, corner: str, temp: int) -> tuple[str, int, Path, str]:
+    """Run one testbench in its work dir; return (corner, temp, dir, stdout)."""
+    d = render(tb, corner, temp)
+    p = subprocess.run([NGSPICE, "-b", f"tb_{tb}.spice"], cwd=d, capture_output=True, text=True)
+    (d / "ngspice.log").write_text(p.stdout + p.stderr)
+    if p.returncode != 0:
+        raise RuntimeError(f"ngspice failed for {tb} {corner} {temp}C, see {d/'ngspice.log'}")
+    return corner, temp, d, p.stdout
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("tb", choices=["ron", "dlite"])
+    ap.add_argument("--quick", action="store_true")
+    ap.add_argument("--corners", default=",".join(CORNERS))
+    ap.add_argument("--temps", default=",".join(map(str, TEMPS)))
+    a = ap.parse_args()
+    corners, temps = a.corners.split(","), [int(t) for t in a.temps.split(",")]
+    combos = [("typical", 27)] if a.quick else list(itertools.product(corners, temps))
+    RESULTS.mkdir(exist_ok=True)
+    with ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
+        outs = list(ex.map(lambda ct: run(a.tb, *ct), combos))
+    import analyse
+    getattr(analyse, a.tb)(outs, RESULTS)
+
+
+if __name__ == "__main__":
+    main()

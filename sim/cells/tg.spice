@@ -1,0 +1,5 @@
+* CMOS transmission gate: conducts a<->b when en=1 (en_b=0).
+.subckt tg a b en en_b vdd vss wn=1u wp=2u l=0.28u
+XN a en   b vss nmos3 w={wn} l={l}
+XP a en_b b vdd pmos3 w={wp} l={l}
+.ends

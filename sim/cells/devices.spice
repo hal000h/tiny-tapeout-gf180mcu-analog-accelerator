@@ -1,0 +1,16 @@
+* Pre-layout device wrappers for gf180mcuD 3.3 V transistors.
+* Adds drain/source junction area and perimeter so junction capacitance and
+* leakage are modelled. ldiff is a pre-layout estimate of contacted diffusion
+* length; post-layout extraction replaces it.
+
+.param ldiff=0.5u
+
+.subckt nmos3 d g s b w=1u l=0.28u
+XM d g s b nfet_03v3 w={w} l={l} nf=1 ad={w*ldiff} as={w*ldiff}
++ pd={2*(w+ldiff)} ps={2*(w+ldiff)} nrd={ldiff/w} nrs={ldiff/w}
+.ends
+
+.subckt pmos3 d g s b w=1u l=0.28u
+XM d g s b pfet_03v3 w={w} l={l} nf=1 ad={w*ldiff} as={w*ldiff}
++ pd={2*(w+ldiff)} ps={2*(w+ldiff)} nrd={ldiff/w} nrs={ldiff/w}
+.ends

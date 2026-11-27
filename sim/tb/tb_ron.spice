@@ -1,0 +1,15 @@
+* Transmission gate on-resistance vs common-mode voltage (10 mV across it).
+.include header.spice
+VDD vdd 0 {vdd}
+VEN en 0 {vdd}
+VENB en_b 0 0
+VA a 0 0
+VT a b 0.01   ; V(b) = V(a) - 10 mV
+XTG b c en en_b vdd 0 tg
+VC c a 0      ; ammeter, closes the loop at V(a)
+.control
+dc VA 0 3.29 0.01
+let ron = 0.01 / abs(i(VC))
+wrdata @@OUT@@_ron.txt ron
+.endc
+.end

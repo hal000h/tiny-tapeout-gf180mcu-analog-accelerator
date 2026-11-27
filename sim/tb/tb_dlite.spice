@@ -1,0 +1,38 @@
+* D-lite core transient: reset C2, sample C1 from vin, hold, share, long hold.
+* Input path models the instrument + pad: rsrc in series, cpad at the pad.
+.include header.spice
+.param vin=1.0 rsrc=550 cpad=5p tr=1n thold=1m
+
+VDD vdd 0 {vdd}
+VIN src 0 {vin}
+RSRC src pad {rsrc}
+CPAD pad 0 {cpad}
+
+* Control phases (non-overlapping; on chip they come from ui[] pins, so slow).
+*            reset 0-1us, sample 2-12us, share 14-24us, then hold
+VRST  reset    0 pulse({vdd} 0 1u {tr} {tr} 1 2)
+VS    sample   0 pwl(0 0 2u 0 {2u+tr} {vdd} 12u {vdd} {12u+tr} 0)
+VSB   sample_b 0 pwl(0 {vdd} 2u {vdd} {2u+tr} 0 12u 0 {12u+tr} {vdd})
+VH    share    0 pwl(0 0 14u 0 {14u+tr} {vdd} 24u {vdd} {24u+tr} 0)
+VHB   share_b  0 pwl(0 {vdd} 14u {vdd} {14u+tr} 0 24u 0 {24u+tr} {vdd})
+
+XD pad x y sample sample_b share share_b reset vdd 0 dlite_core
+
+.control
+set vins = ( 0.1 0.3 0.6 0.9 1.2 1.5 1.8 2.1 2.4 2.7 3.0 3.2 )
+foreach v $vins
+  alterparam vin = $v
+  reset
+  tran 5n 1.03m 0 20n
+  meas tran vy_rst   find v(y) at=1.9u
+  meas tran vx_pre   find v(x) at=11.9u
+  meas tran vx_post  find v(x) at=13.5u
+  meas tran vy_share find v(y) at=23.9u
+  meas tran vx_end   find v(x) at=25.5u
+  meas tran vy_post  find v(y) at=25.5u
+  meas tran vy_hold  find v(y) at=1.0255m
+  meas tran vx_hold  find v(x) at=1.0255m
+  echo "RESULT vin=$v vy_rst=$&vy_rst vx_pre=$&vx_pre vx_post=$&vx_post vy_share=$&vy_share vx_end=$&vx_end vy_post=$&vy_post vy_hold=$&vy_hold vx_hold=$&vx_hold"
+end
+.endc
+.end

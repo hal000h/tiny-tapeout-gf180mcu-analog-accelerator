@@ -1,0 +1,13 @@
+* D-lite core: sample C1 from vin, share C1 with C2, reset C2.
+* C1/C2 are ideal placeholders for MOM capacitors (value from extraction later);
+* cpx/cpy stand in for routing parasitics on the top plates. Bottom plates on vss.
+.subckt dlite_core vin x y sample sample_b share share_b reset vdd vss
++ c1=250f c2=250f cpx=5f cpy=5f wn=1u wp=2u l=0.28u wrst=1u lrst=0.28u
+XTS vin x sample sample_b vdd vss tg wn={wn} wp={wp} l={l}
+XTH x   y share  share_b  vdd vss tg wn={wn} wp={wp} l={l}
+XR  y reset vss vss nmos3 w={wrst} l={lrst}
+C1 x vss {c1}
+C2 y vss {c2}
+CPX x vss {cpx}
+CPY y vss {cpy}
+.ends
