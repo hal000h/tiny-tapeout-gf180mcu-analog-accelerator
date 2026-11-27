@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Run sim/tb testbenches across gf180mcuD corners and temperatures.
 
-Usage: python run.py {ron,dlite} [--quick] [--corners ff,ss] [--temps 27,85]
+Usage: python run.py {ron,dlite} [--quick] [--corners ff,ss] [--temps 27,85] [--no-run]
 Writes raw ngspice logs to sim/work/ and CSV/PNG results to sim/results/.
---quick runs only the typical corner at 27 C; --corners/--temps pick a subset.
+--quick runs only the typical corner at 27 C; --corners/--temps pick a subset;
+--no-run re-analyses the logs already in work/ without simulating.
 """
 import argparse, csv, itertools, os, re, subprocess
 from concurrent.futures import ThreadPoolExecutor
@@ -49,12 +50,19 @@ def main():
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--corners", default=",".join(CORNERS))
     ap.add_argument("--temps", default=",".join(map(str, TEMPS)))
+    ap.add_argument("--no-run", action="store_true")
     a = ap.parse_args()
     corners, temps = a.corners.split(","), [int(t) for t in a.temps.split(",")]
     combos = [("typical", 27)] if a.quick else list(itertools.product(corners, temps))
     RESULTS.mkdir(exist_ok=True)
-    with ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
-        outs = list(ex.map(lambda ct: run(a.tb, *ct), combos))
+    if a.no_run:
+        outs = []
+        for c, t in combos:
+            d = WORK / f"{a.tb}_{c}_{t}"
+            outs.append((c, t, d, (d / "ngspice.log").read_text()))
+    else:
+        with ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
+            outs = list(ex.map(lambda ct: run(a.tb, *ct), combos))
     import analyse
     getattr(analyse, a.tb)(outs, RESULTS)
 

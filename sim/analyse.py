@@ -36,8 +36,8 @@ def dlite(outs, results: Path):
         pts = [{k: float(v) for k, v in pat.findall(l)} for l in stdout.splitlines() if l.startswith("RESULT")]
         vin = np.array([p["vin"] for p in pts])
         vy = np.array([p["vy_post"] for p in pts])
-        inj = np.array([p["vx_post"] - p["vx_pre"] for p in pts])
-        droop = np.array([p["vy_post"] - p["vy_hold"] for p in pts])  # V per 1 ms
+        inj = np.array([p["inj_x"] for p in pts])
+        droop = np.array([p["droop_y"] for p in pts])  # V per 1 ms; differenced in ngspice for resolution
         k, off = np.polyfit(vin, vy, 1)
         inl = vy - (k * vin + off)
         for p, i, dr, e in zip(pts, inj, droop, inl):
@@ -47,7 +47,7 @@ def dlite(outs, results: Path):
         summary.append(dict(corner=corner, temp=temp, gain=k, offset_mV=off * 1e3,
                             inl_max_mV=np.abs(inl).max() * 1e3,
                             inj_min_mV=inj.min() * 1e3, inj_max_mV=inj.max() * 1e3,
-                            droop_max_mV_per_ms=droop.max() * 1e3))
+                            droop_absmax_mV_per_ms=np.abs(droop).max() * 1e3))
         lab = _label(corner, temp)
         ax[0].plot(vin, inl * 1e3, ".-", lw=1, label=lab)
         ax[1].plot(vin, inj * 1e3, ".-", lw=1, label=lab)
