@@ -21,6 +21,7 @@ UPPER = {"via1": "metal2", "via2": "metal3", "via3": "metal4"}
 PAD_HX, PAD_HY = 38, 40
 W2 = 28   # half-width of a 0.28 um metal2/metal3 wire
 M1HW = 23  # half-width of a 0.23 um metal1 wire
+TAP_H = 60  # half-size of a body-tap diffusion (0.6 um)
 GATE_CLEAR = 62  # gate via pad edge to S/D contact: 0.31 um = 0.055 um m1 overhang + 0.255 um spacing
 
 
@@ -54,11 +55,39 @@ class Cell:
     def tap(self, kind, x, y):
         """Body tap: kind 'psub' (p+ substrate tap, NMOS body) or 'nsub' (n+ well tap, PMOS body).
 
-        Diffusion 0.46 um square around a 0.23 um contact.
+        Diffusion 0.6 um square (its implant then meets the 0.35 um^2 minimum even when
+        isolated) around a 0.23 um contact; metal1 pad extends 0.06 um past the contact in y.
         """
         diff, cont = {"psub": ("psubdiff", "psubdiffcont"), "nsub": ("nsubdiff", "nsubdiffcont")}[kind]
-        self.rect(diff, x - 46, y - 46, x + 46, y + 46)  # 0.46 um: diffusion area >= 0.2025 um^2
+        self.rect(diff, x - TAP_H, y - TAP_H, x + TAP_H, y + TAP_H)
         self.rect(cont, x - 23, y - 23, x + 23, y + 23)
+        self.rect("metal1", x - 23, y - 35, x + 23, y + 35)
+
+    def tap_row(self, kind, x0, x1, y):
+        """Continuous body-tap strip from x0 to x1 (0.6 um tall), contacts every 0.6 um,
+        under a metal1 rail. Used where taps would otherwise sit closer than diffusion spacing."""
+        diff, cont = {"psub": ("psubdiff", "psubdiffcont"), "nsub": ("nsubdiff", "nsubdiffcont")}[kind]
+        self.rect(diff, x0 - TAP_H, y - TAP_H, x1 + TAP_H, y + TAP_H)
+        n = max(1, (x1 - x0) // 120 + 1)
+        for i in range(n):
+            x = x0 + i * 120
+            self.rect(cont, x - 23, y - 23, x + 23, y + 23)
+        self.rect("metal1", x0 - 35, y - 23, x0 + (n - 1) * 120 + 35, y + 23)
+
+    def poly_gate(self, g, x_to):
+        """Extend gate contact `g` sideways in poly to x_to, add a poly contact and via1 there.
+
+        Keeps the gate via away from the S/D columns. Returns the via centre.
+        """
+        gx, gy = ctr(g)
+        # the device's own gate contact metal1 is now unused: grow it (away from the S/D,
+        # assuming a bottom contact) to the 0.1444 um^2 minimum area
+        self.rect("metal1", g[0] - 11, g[3] - 85, g[2] + 11, g[3])
+        self.rect("polysilicon", min(x_to - 37, gx), gy - 28, max(x_to + 37, gx), gy + 28)
+        self.rect("polysilicon", x_to - 37, gy - 37, x_to + 37, gy + 37)  # 0.07 um around the contact
+        self.rect("polycontact", x_to - 23, gy - 23, x_to + 23, gy + 23)
+        self.via("via1", x_to, gy)
+        return x_to, gy
 
     def wire(self, layer, x1, y1, x2, y2, hw=W2):
         """Straight wire between two points (must share x or y)."""
@@ -127,10 +156,9 @@ def tg(name, ndev, pdev):
     y_vdd = y_enb + PAD_HY + 120
     c.wire("metal1", x0, y_vss, x1, y_vss, M1HW)
     c.wire("metal1", x0, y_vdd, x1, y_vdd, M1HW)
-    for x in xs_all:
-        c.tap("psub", x, y_vss)
-        c.tap("nsub", x, y_vdd)
-    c.rect("nwell", p["bbox"][0], p["bbox"][1], p["bbox"][2], y_vdd + 46 + 80)
+    c.tap_row("psub", min(xs_all), max(xs_all), y_vss)
+    c.tap_row("nsub", min(xs_all), max(xs_all), y_vdd)
+    c.rect("nwell", p["bbox"][0], p["bbox"][1], p["bbox"][2], y_vdd + TAP_H + 80)
     # gate leads past the rails (metal2 crosses the metal1 rails)
     c.wire("metal2", vn[0][0], y_en, vn[0][0], y_vss - 100)
     c.wire("metal2", vp[0][0], y_enb, vp[0][0], y_vdd + 100)
@@ -141,9 +169,62 @@ def tg(name, ndev, pdev):
     return c.save()
 
 
+def sf(name):
+    """PMOS source follower (body = source, own n-well) with an NMOS switch in its drain.
+
+    Ports: in (PMOS gates, metal2 strap on top), out (sources + well, metal3 strap),
+    en (switch gate, metal2), vss (metal1 rail with substrate taps).
+    """
+    c = Cell(name)
+    pb = dv.terminals("p_16_05")["bbox"]
+    nb = dv.terminals("n_2_028")["bbox"]
+    p = c.use("p_16_05", 0, 0, "MP")
+    sd = p["sd"]
+    yc = ctr(sd[0])[1]
+    src, drn = sd[0::2], sd[1::2]
+    # sources -> metal3 strap (via1 + via2 at each source column), drains -> metal2 strap
+    ys, yd = yc + 150, yc - 150
+    for b in src:
+        x = ctr(b)[0]; c.via("via1", x, ys); c.via("via2", x, ys)
+    c.wire("metal3", ctr(src[0])[0], ys, ctr(src[-1])[0], ys)
+    for b in drn:
+        c.via("via1", ctr(b)[0], yd)
+    c.wire("metal2", ctr(drn[0])[0], yd, ctr(drn[-1])[0], yd)
+    # gates (top contacts) -> metal2 strap
+    gv = [gate_via(c, g, sd[0], +1) for g in p["gate"]]
+    c.wire("metal2", gv[0][0], gv[0][1], gv[-1][0], gv[-1][1])
+    # body taps left of the first source column, joined to it on metal1; well extended over them
+    xt = sd[0][0] - TAP_H - 120
+    for dy in (-200, 0, 200):
+        c.tap("nsub", xt, yc + dy)
+    c.wire("metal1", xt, yc - 200, xt, yc + 200, M1HW)
+    c.wire("metal1", xt, yc, ctr(sd[0])[0], yc, M1HW)
+    c.rect("nwell", xt - TAP_H - 80, pb[1], pb[2], pb[3])
+    # NMOS switch below: drain (col 0) up to the PMOS drain strap, source (col 1) down to vss
+    ny = pb[1] - 200 - (max(b[3] for b in dv.terminals("n_2_028")["sd"]) + 13)
+    n = c.use("n_2_028", ctr(drn[0])[0] - ctr(dv.terminals("n_2_028")["sd"][0])[0], ny, "MN")
+    (xd, ydn), (xs_, ysn) = ctr(n["sd"][0]), ctr(n["sd"][1])
+    c.via("via1", xd, ydn); c.wire("metal2", xd, ydn, xd, yd)
+    gx, gy = c.poly_gate(n["gate"][0], n["bbox"][0] - 200)
+    y_vss = min(gy, ysn - 300) - PAD_HY - 200
+    c.via("via1", xs_, ysn); c.wire("metal2", xs_, ysn, xs_, y_vss); c.via("via1", xs_, y_vss)
+    x0 = min(xt, n["bbox"][0]) - 40; x1 = max(n["bbox"][2], xs_) + 120
+    c.wire("metal1", x0, y_vss, x1, y_vss, M1HW)
+    c.tap_row("psub", xd - 120, xs_ + 120, y_vss)
+    # en: straight down on metal2 from the extended gate's via, past the rail
+    xe = gx
+    c.wire("metal2", xe, gy, xe, y_vss - 120)
+    c.port("en", "metal2", xe, y_vss - 100)
+    c.port("vss", "metal1", x0 + 30, y_vss, "ground")
+    c.port("in", "metal2", gv[0][0], gv[0][1])
+    c.port("out", "metal3", ctr(src[0])[0], ys)
+    return c.save()
+
+
 CELLDEFS = {
     "tg_s": (lambda: tg("tg_s", "n_1_028", "p_2_028"), "tg", {"wn": "1u", "wp": "2u"}),
     "tg_l": (lambda: tg("tg_l", "n_10_028", "p_20_028"), "tg", {"wn": "10u", "wp": "20u"}),
+    "sf": (lambda: sf("sf"), "sf_p", {}),
 }
 
 
