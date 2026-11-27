@@ -1,0 +1,99 @@
+* Top level: tt_um_hal000h_analog_char (also the LVS reference netlist).
+* ua[0] = FORCE, ua[1] = SENSE. ui[2:0] = MODE: 0 idle, 1 loopback (A), 2 devices (B),
+* 3 D-lite readout, 4 supply tap (G), 5-7 idle. ui[4:3] = DEV_SEL, ui[5] = SAMPLE,
+* ui[6] = SHARE (both only act in MODE 3), ui[7] spare. uio[0] = RO_EN (all uio are
+* inputs). uo[0] = RO / 2^8, uo[1] = RO / 2^14. Unused outputs use tie-low cells.
+
+* Mode / select decoder from std cells. Each analog switch gets en and en_b.
+.subckt decoder m0 m1 m2 s0 s1 smp shr
++ lb lb_b d0 d0_b d1 d1_b d2 d2_b d3 d3_b sfen sa sa_b sh sh_b vt vt_b vdd vss
+XIm0 m0 m0_n vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XIm1 m1 m1_n vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XIm2 m2 m2_n vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XIs0 s0 s0_n vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XIs1 s1 s1_n vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XM1 m2_n m1_n m0 lb vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XM2 m2_n m1 m0_n mode2 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XM3 m2_n m1 m0 sfen vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XM4 m2 m1_n m0_n vt vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XD0 mode2 s1_n s0_n d0 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XD1 mode2 s1_n s0 d1 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XD2 mode2 s1 s0_n d2 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XD3 mode2 s1 s0 d3 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XSA sfen smp sa vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+XSH sfen shr sh vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+XBlb lb lb_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XBd0 d0 d0_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XBd1 d1 d1_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XBd2 d2 d2_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XBd3 d3 d3_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XBsa sa sa_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XBsh sh sh_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XBvt vt vt_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+.ends
+
+* Ring oscillator + 14-stage ripple divider; taps after stage 8 and 14.
+.subckt ro_div en rst_n o8 o14 vdd vss
+XRO en c0 vdd vss ro
+XS1 c0 rst_n q1 c1 vdd vss div2
+XS2 c1 rst_n q2 c2 vdd vss div2
+XS3 c2 rst_n q3 c3 vdd vss div2
+XS4 c3 rst_n q4 c4 vdd vss div2
+XS5 c4 rst_n q5 c5 vdd vss div2
+XS6 c5 rst_n q6 c6 vdd vss div2
+XS7 c6 rst_n q7 c7 vdd vss div2
+XS8 c7 rst_n q8 c8 vdd vss div2
+XS9 c8 rst_n q9 c9 vdd vss div2
+XS10 c9 rst_n q10 c10 vdd vss div2
+XS11 c10 rst_n q11 c11 vdd vss div2
+XS12 c11 rst_n q12 c12 vdd vss div2
+XS13 c12 rst_n q13 c13 vdd vss div2
+XS14 c13 rst_n q14 c14 vdd vss div2
+XO8 q8 o8 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__buf_2
+XO14 q14 o14 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__buf_2
+.ends
+
+.subckt tt_um_hal000h_analog_char VGND VDPWR
++ ui_in[0] ui_in[1] ui_in[2] ui_in[3] ui_in[4] ui_in[5] ui_in[6] ui_in[7]
++ uo_out[0] uo_out[1] uo_out[2] uo_out[3] uo_out[4] uo_out[5] uo_out[6] uo_out[7]
++ uio_in[0] uio_in[1] uio_in[2] uio_in[3] uio_in[4] uio_in[5] uio_in[6] uio_in[7]
++ uio_out[0] uio_out[1] uio_out[2] uio_out[3] uio_out[4] uio_out[5] uio_out[6] uio_out[7]
++ uio_oe[0] uio_oe[1] uio_oe[2] uio_oe[3] uio_oe[4] uio_oe[5] uio_oe[6] uio_oe[7]
++ ua[0] ua[1] ua[2] ua[3] ua[4] ua[5] ua[6] ua[7] ena clk rst_n
+XDEC ui_in[0] ui_in[1] ui_in[2] ui_in[3] ui_in[4] ui_in[5] ui_in[6]
++ lb lb_b d0 d0_b d1 d1_b d2 d2_b d3 d3_b sfen sa sa_b sh sh_b vt vt_b VDPWR VGND decoder
+* A: loopback FORCE <-> SENSE (large switch, like the device force switches)
+XLB ua[0] ua[1] lb lb_b VDPWR VGND tg wn=10u wp=20u l=0.28u
+* B: Kelvin test devices (n0..n3 are internal nodes)
+XDEV ua[0] ua[1] n0 n1 n2 n3 d0 d0_b d1 d1_b d2 d2_b d3 d3_b VDPWR VGND devarray
+* D-lite: sample/share core, PMOS follower onto SENSE
+XDL ua[0] x y sa sa_b sh sh_b VDPWR VGND dlite_core
+XSF y ua[1] sfen VGND sf_p
+* G: supply tap VDPWR -> SENSE
+XVT VDPWR ua[1] vt vt_b VDPWR VGND tg wn=1u wp=2u l=0.28u
+* E: ring oscillator + divider
+XRD uio_in[0] rst_n uo_out[0] uo_out[1] VDPWR VGND ro_div
+* Unused digital outputs: one tie-low cell per pin (shared ties would short ports)
+XT_uo_out2 uo_out[2] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uo_out3 uo_out[3] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uo_out4 uo_out[4] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uo_out5 uo_out[5] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uo_out6 uo_out[6] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uo_out7 uo_out[7] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_out0 uio_out[0] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_out1 uio_out[1] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_out2 uio_out[2] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_out3 uio_out[3] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_out4 uio_out[4] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_out5 uio_out[5] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_out6 uio_out[6] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_out7 uio_out[7] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_oe0 uio_oe[0] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_oe1 uio_oe[1] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_oe2 uio_oe[2] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_oe3 uio_oe[3] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_oe4 uio_oe[4] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_oe5 uio_oe[5] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_oe6 uio_oe[6] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+XT_uio_oe7 uio_oe[7] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
+.ends

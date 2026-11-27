@@ -11,4 +11,5 @@
 .include ../cells/devs.spice
 .include @@PDK_NGSPICE@@/../../libs.ref/gf180mcu_fd_sc_mcu7t5v0/spice/gf180mcu_fd_sc_mcu7t5v0.spice
 .include ../cells/ro.spice
+.include ../cells/top.spice
 .param vdd=3.3

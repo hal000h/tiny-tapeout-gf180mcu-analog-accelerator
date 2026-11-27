@@ -1,0 +1,122 @@
+* Top level: every MODE through the decoder, with pad paths on ua[0] (FORCE) and
+* ua[1] (SENSE). FORCE: voltage vf through rf; SENSE: voltage vs through rs (rs=10meg,
+* vs=0 models a 10x probe). Each case prints one RESULT line.
+.include header.spice
+.param m0=0 m1=0 m2=0 s0=0 s1=0 smp=0 shr=0 roen=0
+.param vf=0 rf=1 vs=0 rs=10meg ifn=0 rpad=550 cpad=5p
+VDD vdd 0 {vdd}
+VU0 u0 0 {m0*vdd}
+VU1 u1 0 {m1*vdd}
+VU2 u2 0 {m2*vdd}
+VU3 u3 0 {s0*vdd}
+VU4 u4 0 {s1*vdd}
+VU5 u5 0 {smp*vdd}
+VU6 u6 0 {shr*vdd}
+VU7 u7 0 0
+VIO0 io0 0 {roen*vdd}
+VRST rstn 0 {vdd}
+VF fsrc 0 {vf}
+RF fsrc fpin {rf}
+IFN 0 fpin {ifn}
+RPF fpin f {rpad}
+CPF f 0 {cpad}
+VS ssrc 0 {vs}
+RS ssrc spin {rs}
+RPS spin s {rpad}
+CPS s 0 {cpad}
+XTOP 0 vdd u0 u1 u2 u3 u4 u5 u6 u7
++ o0 o1 o2 o3 o4 o5 o6 o7
++ io0 0 0 0 0 0 0 0
++ ioo0 ioo1 ioo2 ioo3 ioo4 ioo5 ioo6 ioo7
++ oe0 oe1 oe2 oe3 oe4 oe5 oe6 oe7
++ f s a2 a3 a4 a5 a6 a7 vdd 0 rstn tt_um_hal000h_analog_char
+.control
+* case 0: MODE 0, both pins held at v; leakage into each pin (pA)
+foreach v 0.1 1.65 3.2
+  alterparam vf = $v
+  alterparam vs = $v
+  alterparam rs = 1
+  reset
+  op
+  let i_f = -i(VF) * 1e12
+  let i_s = -i(VS) * 1e12
+  echo "RESULT case=0 v=$v i_force_pA=$&i_f i_sense_pA=$&i_s"
+end
+* case 1: MODE 1 loopback; 10 mV across, resistance pin to pin (ohm)
+alterparam m0 = 1
+foreach v 0.1 1.0 1.65 2.4 3.2
+  alterparam vf = $v
+  let vsv = $v - 0.01
+  alterparam vs = $&vsv
+  reset
+  op
+  let r_loop = 0.01 / i(VS)
+  echo "RESULT case=1 v=$v r_loop=$&r_loop"
+end
+* case 2: MODE 2, each device; NMOS gets +10 uA, PMOS -10 uA into FORCE (rf open)
+alterparam m0 = 0
+alterparam m1 = 1
+alterparam rf = 1e12
+alterparam vf = 0
+alterparam vs = 0
+alterparam rs = 10meg
+foreach k 0 1 2 3
+  alterparam s0 = 0
+  alterparam s1 = 0
+  alterparam ifn = 10u
+  if $k = 1
+    alterparam s0 = 1
+  end
+  if $k = 2
+    alterparam s1 = 1
+    alterparam ifn = -10u
+  end
+  if $k = 3
+    alterparam s0 = 1
+    alterparam s1 = 1
+    alterparam ifn = -10u
+  end
+  reset
+  op
+  let vsense = v(spin)
+  echo "RESULT case=2 dev=$k v_sense=$&vsense"
+end
+* case 3: MODE 3 calibration (SAMPLE+SHARE on), FORCE = 1.0 V, SENSE pulled up 330k
+alterparam s0 = 0
+alterparam s1 = 0
+alterparam ifn = 0
+alterparam m0 = 1
+alterparam smp = 1
+alterparam shr = 1
+alterparam rf = 1
+alterparam vf = 1.0
+alterparam vs = 3.3
+alterparam rs = 330k
+reset
+op
+let vy = v(xtop.y)
+let vsense = v(spin)
+echo "RESULT case=3 v_c2=$&vy v_sense=$&vsense"
+* case 4: MODE 4 supply tap, SENSE on a 10x probe
+alterparam m0 = 0
+alterparam m1 = 0
+alterparam m2 = 1
+alterparam smp = 0
+alterparam shr = 0
+alterparam vs = 0
+alterparam rs = 10meg
+reset
+op
+let vsense = v(spin)
+echo "RESULT case=4 v_sense=$&vsense"
+* case 5: ring oscillator divider tap uo[0] = RO / 256
+alterparam m2 = 0
+alterparam roen = 1
+reset
+tran 50p 4u
+meas tran t0 when v(o0)=1.65 rise=1
+meas tran t1 when v(o0)=1.65 rise=2
+let f_o0 = 1 / (t1 - t0)
+echo "RESULT case=5 f_uo0=$&f_o0"
+.endc
+.end

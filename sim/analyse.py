@@ -106,6 +106,27 @@ def ro(outs, results: Path):
     return rows
 
 
+def top(outs, results: Path):
+    """Top-level mode checks: one row per RESULT line, plus pass/fail against simple expectations."""
+    pat = re.compile(r"(\w+)=([-+0-9.eE]+)")
+    rows = []
+    for corner, temp, d, stdout in outs:
+        for l in stdout.splitlines():
+            if l.startswith("RESULT"):
+                p = {k: float(v) for k, v in pat.findall(l)}
+                c = int(p.pop("case"))
+                ok = {0: lambda p: abs(p["i_force_pA"]) < 1e4 and abs(p["i_sense_pA"]) < 1e4,
+                      1: lambda p: 0 < p["r_loop"] < 3000,
+                      2: lambda p: 0.2 < p["v_sense"] < 3.1,
+                      3: lambda p: abs(p["v_c2"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
+                      4: lambda p: abs(p["v_sense"] - 3.3) < 0.01,
+                      5: lambda p: 0.4e6 < p["f_uo0"] < 1.5e6}[c](p)
+                rows.append(dict(corner=corner, temp=temp, case=c, ok=ok,
+                                 values=" ".join(f"{k}={v:.4g}" for k, v in p.items())))
+    _write(results / "top.csv", rows)
+    return rows
+
+
 DEVS = {0: ("n", 1.0, 0.28), 1: ("n", 10.0, 1.0), 2: ("p", 1.0, 0.28), 3: ("p", 10.0, 1.0)}
 
 
