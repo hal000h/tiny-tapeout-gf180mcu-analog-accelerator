@@ -1,0 +1,10 @@
+* PMOS source follower for reading C2 out through the SENSE pad.
+* - Body tied to source (own n-well): no body effect, so gain is close to 1.
+* - Bias is an external pull-up resistor from the pad to 3.3 V.
+* - Enable switch sits in the drain, so no switch resistance is in series with out.
+*   With en=0 there is no DC path; out still sees the n-well junction capacitance.
+*   The n-well to substrate diode is not in this pre-layout model.
+.subckt sf_p in out en vss wsf=16u lsf=0.5u wsw=2u
+XP out in d out pmos3 w={wsf} l={lsf}
+XN d en vss vss nmos3 w={wsw} l=0.28u
+.ends

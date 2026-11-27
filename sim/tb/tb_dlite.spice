@@ -1,8 +1,10 @@
 * D-lite core transient: reset C1+C2 through the switches with vin=0,
 * sample C1 from vin, hold, share, long hold.
 * Input path models the instrument + pad: rsrc in series, cpad at the pad.
+* Output: PMOS follower on C2 (enabled throughout, as in MODE 3) drives the SENSE
+* pad through rpad/cpad, biased by an external pull-up rpu to 3.3 V.
 .include header.spice
-.param vin=1.0 rsrc=550 cpad=5p tr=1n thold=1m
+.param vin=1.0 rsrc=550 cpad=5p tr=1n thold=1m rpad=550 cprobe=10p rpu=330k
 
 VDD vdd 0 {vdd}
 VIN src 0 pwl(0 0 1.2u 0 {1.2u+tr} {vin})
@@ -18,6 +20,10 @@ VH    share    0 pwl(0 {vdd} 0.9u {vdd} {0.9u+tr} 0 14u 0 {14u+tr} {vdd} 24u {vd
 VHB   share_b  0 pwl(0 0 0.9u 0 {0.9u+tr} {vdd} 14u {vdd} {14u+tr} 0 24u 0 {24u+tr} {vdd})
 
 XD pad x y sample sample_b share share_b vdd 0 dlite_core
+XSF y sf_out vdd 0 sf_p
+RPS sf_out sense {rpad}
+CPS sense 0 {cpad+cprobe}
+RPU sense vdd {rpu}
 
 .control
 set vins = ( 0.1 0.3 0.6 0.9 1.2 1.5 1.8 2.1 2.4 2.7 3.0 3.2 )
@@ -33,10 +39,12 @@ foreach v $vins
   meas tran vy_post  find v(y) at=25.5u
   meas tran vy_hold  find v(y) at=1.0255m
   meas tran vx_hold  find v(x) at=1.0255m
+  meas tran vs_post  find v(sense) at=25.5u
+  meas tran vs_share find v(sense) at=23.9u
   * differences computed here keep full precision in the echoed result
   let droop_y = vy_post - vy_hold
   let inj_x = vx_post - vx_pre
-  echo "RESULT vin=$v vy_rst=$&vy_rst vx_pre=$&vx_pre vx_post=$&vx_post vy_share=$&vy_share vx_end=$&vx_end vy_post=$&vy_post vy_hold=$&vy_hold vx_hold=$&vx_hold droop_y=$&droop_y inj_x=$&inj_x"
+  echo "RESULT vin=$v vy_rst=$&vy_rst vx_pre=$&vx_pre vx_post=$&vx_post vy_share=$&vy_share vx_end=$&vx_end vy_post=$&vy_post vy_hold=$&vy_hold vx_hold=$&vx_hold droop_y=$&droop_y inj_x=$&inj_x vs_post=$&vs_post vs_share=$&vs_share"
 end
 .endc
 .end

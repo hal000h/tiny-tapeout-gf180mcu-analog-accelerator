@@ -7,4 +7,5 @@
 .include ../cells/devices.spice
 .include ../cells/tg.spice
 .include ../cells/dlite_core.spice
+.include ../cells/sf.spice
 .param vdd=3.3

@@ -40,6 +40,9 @@ def dlite(outs, results: Path):
         droop = np.array([p["droop_y"] for p in pts])  # V per 1 ms; differenced in ngspice for resolution
         k, off = np.polyfit(vin, vy, 1)
         inl = vy - (k * vin + off)
+        vs = np.array([p["vs_post"] for p in pts])  # at the SENSE pad, through the follower
+        ks, offs = np.polyfit(vin, vs, 1)
+        inls = vs - (ks * vin + offs)
         for p, i, dr, e in zip(pts, inj, droop, inl):
             per_point.append(dict(corner=corner, temp=temp, vin=p["vin"], vx_post=p["vx_post"],
                                   vy_post=p["vy_post"], inj_mV=i * 1e3, droop_mV_per_ms=dr * 1e3,
@@ -47,7 +50,8 @@ def dlite(outs, results: Path):
         summary.append(dict(corner=corner, temp=temp, gain=k, offset_mV=off * 1e3,
                             inl_max_mV=np.abs(inl).max() * 1e3,
                             inj_min_mV=inj.min() * 1e3, inj_max_mV=inj.max() * 1e3,
-                            droop_absmax_mV_per_ms=np.abs(droop).max() * 1e3))
+                            droop_absmax_mV_per_ms=np.abs(droop).max() * 1e3,
+                            sense_gain=ks, sense_offset_V=offs, sense_inl_max_mV=np.abs(inls).max() * 1e3))
         lab = _label(corner, temp)
         ax[0].plot(vin, inl * 1e3, ".-", lw=1, label=lab)
         ax[1].plot(vin, inj * 1e3, ".-", lw=1, label=lab)
@@ -59,6 +63,30 @@ def dlite(outs, results: Path):
     _write(results / "dlite_points.csv", per_point)
     _write(results / "dlite_summary.csv", summary)
     return summary
+
+
+def sf(outs, results: Path):
+    """Source follower DC transfer: gain/offset/INL over the C2 range (0-1.6 V) per pull-up."""
+    rows = []
+    fig, ax = plt.subplots(1, 2, figsize=(11, 4))
+    for corner, temp, d, _ in outs:
+        for f in sorted(d.glob("out_sf_*")):
+            rpu = f.name.split("_sf_")[1]
+            vg, vo = np.loadtxt(f, unpack=True)
+            m = vg <= 1.6
+            k, off = np.polyfit(vg[m], vo[m], 1)
+            inl = vo[m] - (k * vg[m] + off)
+            rows.append(dict(corner=corner, temp=temp, rpu=rpu, gain=k, offset_V=off,
+                             inl_max_mV=np.abs(inl).max() * 1e3, vout_at_0=vo[0], vout_at_1p6=vo[m][-1]))
+            lab = f"{corner} {temp}C {rpu}"
+            ax[0].plot(vg, vo, lw=1, label=lab)
+            ax[1].plot(vg[m], inl * 1e3, lw=1, label=lab)
+    ax[0].set_title("Follower out at pad vs gate", fontsize=10); ax[0].set_xlabel("V(C2) (V)"); ax[0].set_ylabel("V(pad) (V)")
+    ax[1].set_title("INL over 0-1.6 V", fontsize=10); ax[1].set_xlabel("V(C2) (V)"); ax[1].set_ylabel("mV")
+    for a in ax: a.grid(alpha=.3)
+    ax[1].legend(fontsize=5, ncol=2); fig.tight_layout(); fig.savefig(results / "sf.png", dpi=130)
+    _write(results / "sf.csv", rows)
+    return rows
 
 
 def _write(path: Path, rows):
