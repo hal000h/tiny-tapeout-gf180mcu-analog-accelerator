@@ -27,23 +27,22 @@ GATE_CLEAR = 62  # gate via pad edge to S/D contact: 0.31 um = 0.055 um m1 overh
 
 def ports(cell):
     """{port: (layer, x, y)} from the labels of cells/<cell>.mag (label centre)."""
+    text = (CELLS / f"{cell}.mag").read_text()
+    k = dv.mag_scale(text)
     out = {}
-    for l in (CELLS / f"{cell}.mag").read_text().splitlines():
+    for l in text.splitlines():
         if l.startswith("flabel"):
             t = l.split()
-            out[t[-1]] = (t[1], (int(t[2]) + int(t[4])) // 2, (int(t[3]) + int(t[5])) // 2)
+            out[t[-1]] = (t[1], k * (int(t[2]) + int(t[4])) // 2, k * (int(t[3]) + int(t[5])) // 2)
     return out
 
 
 def cell_bbox(cell):
     """Bounding box of the drawn geometry in cells/<cell>.mag (own rects only, not subcells)."""
-    xs, ys = [], []
-    layer = None
-    for l in (CELLS / f"{cell}.mag").read_text().splitlines():
-        if l.startswith("<< "): layer = l[3:-3]
-        elif l.startswith("rect ") and layer not in ("checkpaint",):
-            v = [int(a) for a in l.split()[1:5]]; xs += [v[0], v[2]]; ys += [v[1], v[3]]
-    return min(xs), min(ys), max(xs), max(ys)
+    r = dv.read_rects(CELLS / f"{cell}.mag")
+    allr = [b for k, v in r.items() if k != "checkpaint" for b in v]
+    return (min(b[0] for b in allr), min(b[1] for b in allr),
+            max(b[2] for b in allr), max(b[3] for b in allr))
 
 
 def ctr(b):
@@ -335,10 +334,79 @@ def dut(name, dev, kind):
     return c.save()
 
 
+MOM_LAYERS = ("metal1", "metal2", "metal3", "metal4")
+FING_W, FING_S = 56, 56     # 0.28 um fingers at 0.28 um spacing on every layer
+BUS_W = 120                 # 0.6 um buses
+TIP_GAP = 80                # 0.4 um from a finger tip to the opposite bus
+
+
+def mom(name, nfing, length_um):
+    """MOM capacitor: nfing interdigitated vertical fingers of length_um on metal1-metal4.
+
+    Plate A: top bus and the fingers hanging from it; plate B: bottom bus and its fingers.
+    The same pattern repeats on all four layers; buses are joined by via arrays.
+    Ports: A and B on metal4 at the bus centres.
+    """
+    c = Cell(name)
+    pitch = FING_W + FING_S
+    width = nfing * pitch - FING_S
+    L = int(length_um * 200)
+    y_b0, y_b1 = 0, BUS_W                         # bottom bus (B)
+    y_t0, y_t1 = BUS_W + L + TIP_GAP, 2 * BUS_W + L + TIP_GAP   # top bus (A)
+    for layer in MOM_LAYERS:
+        c.rect(layer, 0, y_b0, width, y_b1)
+        c.rect(layer, 0, y_t0, width, y_t1)
+        for i in range(nfing):
+            x = i * pitch
+            if i % 2 == 0:   # A finger, from the top bus down
+                c.rect(layer, x, y_b1 + TIP_GAP, x + FING_W, y_t0)
+            else:            # B finger, from the bottom bus up
+                c.rect(layer, x, y_b1, x + FING_W, y_t0 - TIP_GAP)
+    # via arrays joining the four bus layers, every 1.12 um along each bus
+    for yc in ((y_b0 + y_b1) // 2, (y_t0 + y_t1) // 2):
+        for x in range(60, width - 60, 224):
+            for v, h in (("via1", 26), ("via2", 28), ("via3", 28)):
+                c.rect(v, x - h, yc - h, x + h, yc + h)
+    c.port("A", "metal4", width // 2, (y_t0 + y_t1) // 2)
+    c.port("B", "metal4", width // 2, (y_b0 + y_b1) // 2)
+    return c.save()
+
+
+MOM_UNIT = ("mom_u", 27, 20.0)   # odd finger count: starts and ends with an A finger
+
+
+def mom_array(name, n):
+    """n unit capacitors side by side in parallel; buses joined on all four layers.
+
+    Units face each other with A fingers (same net), so joining adds no A-B coupling and
+    the capacitance ratio between arrays is the unit count.
+    """
+    c = Cell(name)
+    unit, nfing, L = MOM_UNIT
+    pitch = FING_W + FING_S
+    width = nfing * pitch - FING_S
+    Lu = int(L * 200)
+    y_t0, y_t1 = BUS_W + Lu + TIP_GAP, 2 * BUS_W + Lu + TIP_GAP
+    step = width + FING_S
+    for i in range(n):
+        c.sub(unit, i * step, 0, f"XU{i}")
+        if i:
+            for layer in MOM_LAYERS:
+                c.rect(layer, i * step - FING_S, 0, i * step, BUS_W)
+                c.rect(layer, i * step - FING_S, y_t0, i * step, y_t1)
+    total = n * step - FING_S
+    c.port("A", "metal4", total // 2, (y_t0 + y_t1) // 2)
+    c.port("B", "metal4", total // 2, BUS_W // 2)
+    return c.save()
+
+
 CELLDEFS = {
     "tg_s": (lambda: tg("tg_s", "n_1_028", "p_2_028"), "tg", {"wn": "1u", "wp": "2u"}),
     "tg_l": (lambda: tg("tg_l", "n_10_028", "p_20_028"), "tg", {"wn": "10u", "wp": "20u"}),
     "sf": (lambda: sf("sf"), "sf_p", {}),
+    "mom_u": (lambda: mom(*MOM_UNIT), None, {}),
+    "mom_x2": (lambda: mom_array("mom_x2", 2), None, {}),
+    "mom_x4": (lambda: mom_array("mom_x4", 4), None, {}),
     "dut_n_s": (lambda: dut("dut_n_s", "n_1_028d", "n"), "dut_n", {"w": "1u", "l": "0.28u"}),
     "dut_n_l": (lambda: dut("dut_n_l", "n_10_1", "n"), "dut_n", {"w": "10u", "l": "1u"}),
     "dut_p_s": (lambda: dut("dut_p_s", "p_1_028", "p"), "dut_p", {"w": "1u", "l": "0.28u"}),
@@ -371,6 +439,21 @@ def check(name):
     drc = re.findall(r"DRC_COUNT (.*)", out)
     whys = re.findall(r"DRC_WHY (.*)", out)
     return drc, whys
+
+
+def capacitance(name):
+    """Extracted A-B and plate-to-substrate capacitance of a MOM cell, in fF."""
+    run_magic([f"addpath {CELLS}", f"load {name}", "select top cell", "extract do coupling",
+               "extract all", "ext2spice cthresh 0", "ext2spice rthresh 0",
+               f"ext2spice -o {CELLS}/{name}_cap.spice {name}"], f"{name}_cap")
+    out = {}
+    for l in (CELLS / f"{name}_cap.spice").read_text().splitlines():
+        t = l.split()
+        if t and t[0].startswith("C") and len(t) >= 4:
+            v = t[3]; f = {"p": 1e3, "f": 1.0}[v[-1]]
+            k = "-".join(sorted(t[1:3]))
+            out[k] = out.get(k, 0) + float(v[:-1]) * f
+    return {k: round(v, 1) for k, v in out.items()}
 
 
 def lvs(name, subckt, params):
@@ -442,7 +525,10 @@ if __name__ == "__main__":
         f.unlink()
     run_magic([f"addpath {dv.GEN}", f"addpath {CELLS}"] + build(), f"{name}_build")
     drc, whys = check(name)
+    if name.startswith("mom"):
+        print("C:", capacitance(name))
     print("DRC:", drc)
     for w in whys[:20]: print("  ", w[:200])
     _, subckt, params = CELLDEFS[name]
-    print("LVS:", lvs(name, subckt, params))
+    if subckt:
+        print("LVS:", lvs(name, subckt, params))

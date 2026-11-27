@@ -44,12 +44,31 @@ def generate():
 
 def rects(name):
     """{layer: [(x1, y1, x2, y2), ...]} from gen/<name>.mag, in internal units."""
+    return read_rects(GEN / f"{name}.mag")
+
+
+def mag_scale(text):
+    """Factor from a .mag file's coordinates to internal units (5 nm).
+
+    Magic writes `magscale 1 N`; with N < 10 it saved on a coarser grid (e.g. 10 nm for N=5).
+    """
+    for l in text.splitlines():
+        if l.startswith("magscale"):
+            a, b = l.split()[1:3]
+            return 10 * int(a) // int(b)
+    return 1
+
+
+def read_rects(path):
+    """{layer: [(x1, y1, x2, y2), ...]} from a .mag file, in internal units."""
+    text = Path(path).read_text()
+    k = mag_scale(text)
     out, layer = {}, None
-    for l in (GEN / f"{name}.mag").read_text().splitlines():
+    for l in text.splitlines():
         if l.startswith("<< "):
             layer = l[3:-3]
         elif l.startswith("rect ") and layer:
-            out.setdefault(layer, []).append(tuple(int(v) for v in l.split()[1:5]))
+            out.setdefault(layer, []).append(tuple(int(v) * k for v in l.split()[1:5]))
     return out
 
 
