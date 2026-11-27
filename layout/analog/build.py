@@ -39,8 +39,26 @@ def ports(cell):
 
 def cell_bbox(cell):
     """Bounding box of the drawn geometry in cells/<cell>.mag (own rects only, not subcells)."""
-    r = dv.read_rects(CELLS / f"{cell}.mag")
+    path = CELLS / f"{cell}.mag"
+    if not path.exists():
+        path = dv.GEN / f"{cell}.mag"
+    r = dv.read_rects(path)
     allr = [b for k, v in r.items() if k != "checkpaint" for b in v]
+    # include placed subcells: "use <cell> <inst>", "transform a b c d e f", "box ..." lines
+    text = path.read_text(); k = dv.mag_scale(text)
+    use, tr = None, None
+    for l in text.splitlines():
+        t = l.split()
+        if not t: continue
+        if t[0] == "use": use = t[1]
+        elif t[0] == "transform" and use:
+            tr = [int(v) for v in t[1:7]]
+        elif t[0] == "box" and use and tr:
+            cb = cell_bbox(use)
+            a, b_, c, d, e, f = tr
+            pts = [(a * x + b_ * y + c * k, d * x + e * y + f * k) for x in (cb[0], cb[2]) for y in (cb[1], cb[3])]
+            allr.append((min(p[0] for p in pts), min(p[1] for p in pts), max(p[0] for p in pts), max(p[1] for p in pts)))
+            use, tr = None, None
     return (min(b[0] for b in allr), min(b[1] for b in allr),
             max(b[2] for b in allr), max(b[3] for b in allr))
 
@@ -343,32 +361,32 @@ TIP_GAP = 80                # 0.4 um from a finger tip to the opposite bus
 def mom(name, nfing, length_um):
     """MOM capacitor: nfing interdigitated vertical fingers of length_um on metal1-metal4.
 
-    Plate A: top bus and the fingers hanging from it; plate B: bottom bus and its fingers.
-    The same pattern repeats on all four layers; buses are joined by via arrays.
-    Ports: A and B on metal4 at the bus centres.
+    Plate A (the signal plate): bottom bus and the fingers rising from it, so it faces the
+    switches below; plate B (to vss): top bus and its fingers. Same pattern on all four
+    layers; buses joined by via arrays. Ports: A and B on metal4 at the bus centres.
     """
     c = Cell(name)
     pitch = FING_W + FING_S
     width = nfing * pitch - FING_S
     L = int(length_um * 200)
-    y_b0, y_b1 = 0, BUS_W                         # bottom bus (B)
-    y_t0, y_t1 = BUS_W + L + TIP_GAP, 2 * BUS_W + L + TIP_GAP   # top bus (A)
+    y_b0, y_b1 = 0, BUS_W                         # bottom bus (A)
+    y_t0, y_t1 = BUS_W + L + TIP_GAP, 2 * BUS_W + L + TIP_GAP   # top bus (B)
     for layer in MOM_LAYERS:
         c.rect(layer, 0, y_b0, width, y_b1)
         c.rect(layer, 0, y_t0, width, y_t1)
         for i in range(nfing):
             x = i * pitch
-            if i % 2 == 0:   # A finger, from the top bus down
-                c.rect(layer, x, y_b1 + TIP_GAP, x + FING_W, y_t0)
-            else:            # B finger, from the bottom bus up
+            if i % 2 == 0:   # A finger, from the bottom bus up
                 c.rect(layer, x, y_b1, x + FING_W, y_t0 - TIP_GAP)
+            else:            # B finger, from the top bus down
+                c.rect(layer, x, y_b1 + TIP_GAP, x + FING_W, y_t0)
     # via arrays joining the four bus layers, every 1.12 um along each bus
     for yc in ((y_b0 + y_b1) // 2, (y_t0 + y_t1) // 2):
         for x in range(60, width - 60, 224):
             for v, h in (("via1", 26), ("via2", 28), ("via3", 28)):
                 c.rect(v, x - h, yc - h, x + h, yc + h)
-    c.port("A", "metal4", width // 2, (y_t0 + y_t1) // 2)
-    c.port("B", "metal4", width // 2, (y_b0 + y_b1) // 2)
+    c.port("A", "metal4", width // 2, (y_b0 + y_b1) // 2)
+    c.port("B", "metal4", width // 2, (y_t0 + y_t1) // 2)
     return c.save()
 
 
@@ -395,8 +413,81 @@ def mom_array(name, n):
                 c.rect(layer, i * step - FING_S, 0, i * step, BUS_W)
                 c.rect(layer, i * step - FING_S, y_t0, i * step, y_t1)
     total = n * step - FING_S
-    c.port("A", "metal4", total // 2, (y_t0 + y_t1) // 2)
-    c.port("B", "metal4", total // 2, BUS_W // 2)
+    c.port("A", "metal4", total // 2, BUS_W // 2)
+    c.port("B", "metal4", total // 2, (y_t0 + y_t1) // 2)
+    return c.save()
+
+
+MOM_CELL = {1: "mom_u", 2: "mom_x2", 4: "mom_x4"}
+
+
+def dlite(name, n1, n2):
+    """D-lite variant: sample switch TS (vin->x), share switch TH (x->y), C1 = n1 units on x,
+    C2 = n2 units on y, PMOS follower SF on y driving `sense`.
+
+    Bottom row: TS, TH, SF with their vss rails aligned; C1 above TS/TH and C2 above SF,
+    each with its signal plate (A) on the bottom bus. x and y run on metal3 straight up into
+    those buses; the vss plates (B, top buses) are bridged on metal4 and brought down the
+    left side to the vss rail.
+    Ports: vin, sense, sample, sample_b, share, share_b, en, vdd, vss.
+    """
+    c = Cell(name)
+    pts = ports("tg_s"); bts = cell_bbox("tg_s")
+    psf0 = ports("sf"); bsf0 = cell_bbox("sf")
+    GAP = 300
+    ts, bts_ = c.sub("tg_s", 0, 0, "XTS")
+    xth = bts[2] - bts[0] + GAP
+    th, bth = c.sub("tg_s", xth, 0, "XTH")
+    y_vss = ts["vss"][2]
+    # x: TS.b <-> TH.a (metal3 at y_x), then up at x_x into C1's A bus
+    y_x = ts["b"][2] - 126
+    for k, cl in (("b", ts), ("a", th)):
+        c.via("via2", cl[k][1], y_x)
+    c.wire("metal3", ts["b"][1], y_x, th["a"][1], y_x)
+    x_x = (bts_[2] + bth[0]) // 2
+    # caps
+    c1, c2 = MOM_CELL[n1], MOM_CELL[n2]
+    bc1, bc2 = cell_bbox(c1), cell_bbox(c2)
+    ysf = y_vss - psf0["vss"][2]                            # SF aligned to the same vss rail
+    y_cap = max(bts_[3], bth[3], bsf0[3] + ysf) + 400       # caps clear the tallest cell
+    xc1 = min(bts_[0], x_x - 200) - bc1[0]
+    C1p, C1b = c.sub(c1, xc1, y_cap - bc1[1], "XC1")
+    c.wire("metal3", x_x, y_x, x_x, C1b[1] + 60)            # into C1's bottom (A) bus
+    # SF under C2, right of TH and of C1
+    # SF far enough right that C2 (which starts 1.5 um left of SF, so the y route can rise
+    # into it) still clears C1 by 0.6 um
+    xsf = max(bth[2] + GAP, C1b[2] + 1300) - bsf0[0]
+    sf_, bsf = c.sub("sf", xsf, ysf, "XSF")
+    xc2 = bsf[0] - 300 - bc2[0]
+    C2p, C2b = c.sub(c2, xc2, y_cap - bc2[1], "XC2")
+    # y: TH.b -> metal3 east at y_y -> up at x_y (left of SF, under C2) into C2's A bus;
+    # branch to SF.in at its gate strap
+    y_y = th["b"][2] + 126
+    c.via("via2", th["b"][1], y_y)
+    x_y = C2b[0] + 60
+    assert x_y < bsf[0] - 100, "y route would run into the follower"
+    c.wire("metal3", th["b"][1], y_y, x_y, y_y)
+    c.wire("metal3", x_y, y_y, x_y, C2b[1] + 60)
+    _, xin, yin = sf_["in"]
+    c.via("via2", xin, yin)
+    c.wire("metal3", x_y, yin, xin, yin)
+    # vss: B buses (top) bridged on metal4, down the left side to the vss rail
+    y_b = C1b[3] - 60
+    x_vs = C1b[0] - 300
+    c.wire("metal4", x_vs, y_b, C2b[2] - 100, y_b)
+    c.wire("metal4", x_vs, y_b, x_vs, y_vss)
+    for v in ("via3", "via2", "via1"):
+        c.via(v, x_vs, y_vss)
+    c.wire("metal1", x_vs, y_vss, bsf[2], y_vss, M1HW)       # one vss rail under the row
+    # vdd: TS and TH rails joined
+    c.wire("metal1", ts["vdd"][1], ts["vdd"][2], th["vdd"][1] + 100, th["vdd"][2], M1HW)
+    c.port("vin", "metal2", ts["a"][1], ts["a"][2])
+    c.port("sense", "metal3", sf_["out"][1], sf_["out"][2])
+    for p_, cl, k in (("sample", ts, "en"), ("sample_b", ts, "en_b"), ("share", th, "en"),
+                      ("share_b", th, "en_b"), ("en", sf_, "en")):
+        c.port(p_, "metal2", cl[k][1], cl[k][2])
+    c.port("vdd", "metal1", ts["vdd"][1], ts["vdd"][2], "power")
+    c.port("vss", "metal1", x_vs + 200, y_vss, "ground")
     return c.save()
 
 
@@ -407,6 +498,10 @@ CELLDEFS = {
     "mom_u": (lambda: mom(*MOM_UNIT), None, {}),
     "mom_x2": (lambda: mom_array("mom_x2", 2), None, {}),
     "mom_x4": (lambda: mom_array("mom_x4", 4), None, {}),
+    "dl0": (lambda: dlite("dl0", 1, 1), "dlite_sf", {}),
+    "dl1": (lambda: dlite("dl1", 2, 1), "dlite_sf", {}),
+    "dl2": (lambda: dlite("dl2", 1, 2), "dlite_sf", {}),
+    "dl3": (lambda: dlite("dl3", 1, 4), "dlite_sf", {}),
     "dut_n_s": (lambda: dut("dut_n_s", "n_1_028d", "n"), "dut_n", {"w": "1u", "l": "0.28u"}),
     "dut_n_l": (lambda: dut("dut_n_l", "n_10_1", "n"), "dut_n", {"w": "10u", "l": "1u"}),
     "dut_p_s": (lambda: dut("dut_p_s", "p_1_028", "p"), "dut_p", {"w": "1u", "l": "0.28u"}),

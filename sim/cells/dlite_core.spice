@@ -12,3 +12,11 @@ C2 y vss {c2}
 CPX x vss {cpx}
 CPY y vss {cpy}
 .ends
+
+* D-lite core plus its PMOS follower, as laid out per variant (layout/analog dl0..dl3).
+* Used as the LVS reference for those cells; sim/cells/top.spice instantiates the two
+* parts separately with the same connections.
+.subckt dlite_sf vin sense sample sample_b share share_b en vdd vss c1=250f c2=250f
+XD vin x y sample sample_b share share_b vdd vss dlite_core c1={c1} c2={c2}
+XSF y sense en vss sf_p
+.ends
