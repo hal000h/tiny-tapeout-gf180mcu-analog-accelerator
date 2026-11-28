@@ -2,6 +2,8 @@
 * charge unit k through y (vin = 1 V, sample and h_k on) 2-6us; reset y alone (vin = 0,
 * sample on) 7-9us; share unit k with y (h_k on) from 10us; read y and SENSE at 13.9us.
 .include header.spice
+* mismatch needs ppm-level precision: the default tolerances alone give ~200 ppm of noise
+.options reltol=1e-5 vntol=1e-8
 .param vin=1.0 rsrc=550 cpad=5p tr=1n rpad=550 cprobe=10p rpu=330k
 .param k0=0 k1=0 k2=0 k3=0 k4=0 k5=0 k6=0 k7=0
 VDD vdd 0 {vdd}
@@ -31,30 +33,117 @@ RPS sf_out sense {rpad}
 CPS sense 0 {cpad+cprobe}
 RPU sense vdd {rpu}
 .control
-foreach k 0 3 7
-  alterparam k0 = 0
-  alterparam k1 = 0
-  alterparam k2 = 0
-  alterparam k3 = 0
-  alterparam k4 = 0
-  alterparam k5 = 0
-  alterparam k6 = 0
-  alterparam k7 = 0
-  if $k = 0
-    alterparam k0 = 1
-  end
-  if $k = 3
-    alterparam k3 = 1
-  end
-  if $k = 7
-    alterparam k7 = 1
-  end
-  reset
-  tran 5n 15u 0 20n
-  meas tran vy find v(xm.y) at=13.9u
-  meas tran vy_chg find v(xm.y) at=5.9u
-  meas tran vs find v(sense) at=13.9u
-  echo "RESULT k=$k vy=$&vy vy_chg=$&vy_chg vs=$&vs"
-end
+alterparam k0 = 1
+alterparam k1 = 0
+alterparam k2 = 0
+alterparam k3 = 0
+alterparam k4 = 0
+alterparam k5 = 0
+alterparam k6 = 0
+alterparam k7 = 0
+reset
+tran 5n 15u 0 20n
+meas tran vy find v(xm.y) at=13.9u
+meas tran vy_chg find v(xm.y) at=5.9u
+meas tran vs find v(sense) at=13.9u
+echo "RESULT k=0 vy=$&vy vy_chg=$&vy_chg vs=$&vs"
+alterparam k0 = 0
+alterparam k1 = 1
+alterparam k2 = 0
+alterparam k3 = 0
+alterparam k4 = 0
+alterparam k5 = 0
+alterparam k6 = 0
+alterparam k7 = 0
+reset
+tran 5n 15u 0 20n
+meas tran vy find v(xm.y) at=13.9u
+meas tran vy_chg find v(xm.y) at=5.9u
+meas tran vs find v(sense) at=13.9u
+echo "RESULT k=1 vy=$&vy vy_chg=$&vy_chg vs=$&vs"
+alterparam k0 = 0
+alterparam k1 = 0
+alterparam k2 = 1
+alterparam k3 = 0
+alterparam k4 = 0
+alterparam k5 = 0
+alterparam k6 = 0
+alterparam k7 = 0
+reset
+tran 5n 15u 0 20n
+meas tran vy find v(xm.y) at=13.9u
+meas tran vy_chg find v(xm.y) at=5.9u
+meas tran vs find v(sense) at=13.9u
+echo "RESULT k=2 vy=$&vy vy_chg=$&vy_chg vs=$&vs"
+alterparam k0 = 0
+alterparam k1 = 0
+alterparam k2 = 0
+alterparam k3 = 1
+alterparam k4 = 0
+alterparam k5 = 0
+alterparam k6 = 0
+alterparam k7 = 0
+reset
+tran 5n 15u 0 20n
+meas tran vy find v(xm.y) at=13.9u
+meas tran vy_chg find v(xm.y) at=5.9u
+meas tran vs find v(sense) at=13.9u
+echo "RESULT k=3 vy=$&vy vy_chg=$&vy_chg vs=$&vs"
+alterparam k0 = 0
+alterparam k1 = 0
+alterparam k2 = 0
+alterparam k3 = 0
+alterparam k4 = 1
+alterparam k5 = 0
+alterparam k6 = 0
+alterparam k7 = 0
+reset
+tran 5n 15u 0 20n
+meas tran vy find v(xm.y) at=13.9u
+meas tran vy_chg find v(xm.y) at=5.9u
+meas tran vs find v(sense) at=13.9u
+echo "RESULT k=4 vy=$&vy vy_chg=$&vy_chg vs=$&vs"
+alterparam k0 = 0
+alterparam k1 = 0
+alterparam k2 = 0
+alterparam k3 = 0
+alterparam k4 = 0
+alterparam k5 = 1
+alterparam k6 = 0
+alterparam k7 = 0
+reset
+tran 5n 15u 0 20n
+meas tran vy find v(xm.y) at=13.9u
+meas tran vy_chg find v(xm.y) at=5.9u
+meas tran vs find v(sense) at=13.9u
+echo "RESULT k=5 vy=$&vy vy_chg=$&vy_chg vs=$&vs"
+alterparam k0 = 0
+alterparam k1 = 0
+alterparam k2 = 0
+alterparam k3 = 0
+alterparam k4 = 0
+alterparam k5 = 0
+alterparam k6 = 1
+alterparam k7 = 0
+reset
+tran 5n 15u 0 20n
+meas tran vy find v(xm.y) at=13.9u
+meas tran vy_chg find v(xm.y) at=5.9u
+meas tran vs find v(sense) at=13.9u
+echo "RESULT k=6 vy=$&vy vy_chg=$&vy_chg vs=$&vs"
+alterparam k0 = 0
+alterparam k1 = 0
+alterparam k2 = 0
+alterparam k3 = 0
+alterparam k4 = 0
+alterparam k5 = 0
+alterparam k6 = 0
+alterparam k7 = 1
+reset
+tran 5n 15u 0 20n
+meas tran vy find v(xm.y) at=13.9u
+meas tran vy_chg find v(xm.y) at=5.9u
+meas tran vs find v(sense) at=13.9u
+echo "RESULT k=7 vy=$&vy vy_chg=$&vy_chg vs=$&vs"
 .endc
 .end
