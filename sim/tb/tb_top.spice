@@ -7,7 +7,7 @@
 * DC solves fall back to a pseudo-transient that runs for hours. It shifts functional
 * results by at most pA, so pin leakage (MODE 0) is measured separately, not here.
 .option rshunt=1e12
-.param m0=0 m1=0 m2=0 s0=0 s1=0 smp=0 shr=0 roen=0 xw=0
+.param m0=0 m1=0 m2=0 s0=0 s1=0 smp=0 shr=0 roen=0 xw=0 pk=0
 .param vf=0 rf=1 vs=0 rs=10meg ifn=0 rpad=550 cpad=5p
 VDD vdd 0 {vdd}
 VU0 u0 0 {m0*vdd}
@@ -15,7 +15,8 @@ VU1 u1 0 {m1*vdd}
 VU2 u2 0 {m2*vdd}
 VU3 u3 0 {s0*vdd}
 VU4 u4 0 {s1*vdd}
-VU5 u5 0 {smp*vdd}
+* SAMPLE: dc level smp; with pk = 1 a transient also pulses it high at 1, 2 us (comparator clock)
+VU5 u5 0 dc {smp*vdd} pulse({smp*vdd} {(smp+pk)*vdd} 1u 1n 1n 100n 1u)
 VU6 u6 0 {shr*vdd}
 VU7 u7 0 {xw*vdd}
 VIO0 io0 0 {roen*vdd}
@@ -213,6 +214,27 @@ reset
 tran 1n 2u uic
 meas tran vsense find v(spin) at=2u
 echo "RESULT case=6 v_sense=$&vsense"
+* case 12: MODE 7 comparator, clocked twice by SAMPLE pulses: FORCE 1.70 V vs SENSE 1.60 V
+* gives uo[2] = 1, then the inputs swapped give 0 (uic: the latch starts undefined).
+alterparam pk = 1
+alterparam vs = 1.6
+alterparam rs = 1k
+alterparam vf = 1.7
+reset
+tran 1n 1.5u uic
+meas tran o2a find v(o2) at=1.4u
+* keep it as a shell variable: the next transient starts a new plot
+set o2a_v = "$&o2a"
+alterparam vs = 1.7
+alterparam vf = 1.6
+reset
+tran 1n 1.5u uic
+meas tran o2b find v(o2) at=1.4u
+echo "RESULT case=12 uo2_fgt=$o2a_v uo2_flt=$&o2b"
+alterparam pk = 0
+alterparam vs = 0
+alterparam vf = 0
+alterparam rs = 10meg
 * The ring-oscillator divider check is in tb_top_ro.spice (typical corner only).
 .endc
 .end

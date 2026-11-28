@@ -1,0 +1,40 @@
+* StrongARM comparator: decisions for small input differences at three common modes,
+* clock-to-output delay, and kickback onto the (pad-modelled) inputs.
+* inn is held at vcm; inp = vcm + dv. 20 MHz clock, 10 decisions per point.
+.include header.spice
+.param vcm=1.65 dv=1m rsrc=550 cpad=5p
+VDD vdd 0 {vdd}
+VP sp 0 {vcm+dv}
+VN sn 0 {vcm}
+RP sp inp {rsrc}
+RN sn inn {rsrc}
+CP inp 0 {cpad}
+CN inn 0 {cpad}
+VC clk 0 pulse(0 {vdd} 50n 0.2n 0.2n 24.8n 50n)
+XC inp inn clk qp qn vdd 0 sa_comp
+CLP qp 0 20f
+CLN qn 0 20f
+.control
+foreach cm 1.0 1.65 2.5
+  alterparam vcm = $cm
+  foreach d 0.5m -0.5m 5m -5m
+    alterparam dv = $d
+    reset
+    tran 0.1n 560n
+    meas tran qn_hi find v(qn) at=520n
+    meas tran qp_hi find v(qp) at=520n
+    meas tran tclk when v(clk)=1.65 rise=10
+    if $d > 0
+      meas tran tq when v(qn)=1.65 rise=10
+    else
+      meas tran tq when v(qp)=1.65 rise=10
+    end
+    let tdel = tq - tclk
+    meas tran kick max v(inn) from=500n to=530n
+    let kick_mv = (kick - $cm) * 1000
+    let dvv = $d
+    echo "RESULT vcm=$cm dv=$&dvv qn=$&qn_hi qp=$&qp_hi tdel=$&tdel kick_mv=$&kick_mv"
+  end
+end
+.endc
+.end

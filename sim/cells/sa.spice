@@ -1,0 +1,21 @@
+* StrongARM latched comparator (MODE 7): inp = FORCE, inn = SENSE, clocked by SAMPLE (gated
+* with MODE 7 in the macro). clk low: the four internal nodes reset to vdd. clk high: the
+* input pair discharges dp / dn, the cross-coupled pair regenerates; outn falls when
+* inp > inn. The inverters give qn = 1 for inp > inn and qp = 1 for inp < inn (both 0 in
+* reset), driving the NOR SR latch in the macro. NMOS input pair: inputs from about 1 V to
+* VDD.
+.subckt sa_comp inp inn clk qp qn vdd vss
+XT tail clk vss vss nmos3 w=4u l=0.28u
+XIP dn inp tail vss nmos3 w=4u l=0.5u
+XIN dp inn tail vss nmos3 w=4u l=0.5u
+XLN1 outn outp dn vss nmos3 w=2u l=0.28u
+XLN2 outp outn dp vss nmos3 w=2u l=0.28u
+XLP1 outn outp vdd vdd pmos3 w=2u l=0.28u
+XLP2 outp outn vdd vdd pmos3 w=2u l=0.28u
+XR1 outn clk vdd vdd pmos3 w=1u l=0.28u
+XR2 outp clk vdd vdd pmos3 w=1u l=0.28u
+XR3 dn clk vdd vdd pmos3 w=1u l=0.28u
+XR4 dp clk vdd vdd pmos3 w=1u l=0.28u
+XBP outp qp vdd vss inv_c wn=2u wp=4u
+XBN outn qn vdd vss inv_c wn=2u wp=4u
+.ends
