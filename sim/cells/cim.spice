@@ -1,0 +1,25 @@
+* 4-input binary charge-sharing dot product (MODE 4).
+* Unit i: MOM capacitor on node c_i, a sample switch to vin (FORCE) and a share switch to
+* the common node y, read by a PMOS follower onto `sense`. The decoder drives
+* f_i = SAMPLE & (p_i | SHARE) with p_i = x_i & w_i, so with SAMPLE = SHARE = 1 and
+* FORCE = 0 V every unit resets to 0 V, and with SAMPLE = 1, SHARE = 0 only units with
+* p_i = 1 charge to FORCE (the others keep 0 V). Sharing then gives V(y) ~ vin * S / 4.
+.subckt cim4 vin sense f0 f0_b f1 f1_b f2 f2_b f3 f3_b sh sh_b en vdd vss cu=250f cp=5f
+XF0 vin c0 f0 f0_b vdd vss tg wn=1u wp=2u l=0.28u
+XF1 vin c1 f1 f1_b vdd vss tg wn=1u wp=2u l=0.28u
+XF2 vin c2 f2 f2_b vdd vss tg wn=1u wp=2u l=0.28u
+XF3 vin c3 f3 f3_b vdd vss tg wn=1u wp=2u l=0.28u
+XH0 c0 y sh sh_b vdd vss tg wn=1u wp=2u l=0.28u
+XH1 c1 y sh sh_b vdd vss tg wn=1u wp=2u l=0.28u
+XH2 c2 y sh sh_b vdd vss tg wn=1u wp=2u l=0.28u
+XH3 c3 y sh sh_b vdd vss tg wn=1u wp=2u l=0.28u
+C0 c0 vss {cu}
+C1 c1 vss {cu}
+C2 c2 vss {cu}
+C3 c3 vss {cu}
+CP0 c0 vss {cp}
+CP1 c1 vss {cp}
+CP2 c2 vss {cp}
+CP3 c3 vss {cp}
+XSF y sense en vss sf_p
+.ends

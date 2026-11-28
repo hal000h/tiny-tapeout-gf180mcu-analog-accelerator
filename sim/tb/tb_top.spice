@@ -7,7 +7,7 @@
 * DC solves fall back to a pseudo-transient that runs for hours. It shifts functional
 * results by at most pA, so pin leakage (MODE 0) is measured separately, not here.
 .option rshunt=1e12
-.param m0=0 m1=0 m2=0 s0=0 s1=0 smp=0 shr=0 roen=0
+.param m0=0 m1=0 m2=0 s0=0 s1=0 smp=0 shr=0 roen=0 xw=0
 .param vf=0 rf=1 vs=0 rs=10meg ifn=0 rpad=550 cpad=5p
 VDD vdd 0 {vdd}
 VU0 u0 0 {m0*vdd}
@@ -17,8 +17,15 @@ VU3 u3 0 {s0*vdd}
 VU4 u4 0 {s1*vdd}
 VU5 u5 0 {smp*vdd}
 VU6 u6 0 {shr*vdd}
-VU7 u7 0 0
+VU7 u7 0 {xw*vdd}
 VIO0 io0 0 {roen*vdd}
+VIO1 io1 0 {xw*vdd}
+VIO2 io2 0 {xw*vdd}
+VIO3 io3 0 {xw*vdd}
+VIO4 io4 0 {xw*vdd}
+VIO5 io5 0 {xw*vdd}
+VIO6 io6 0 {xw*vdd}
+VIO7 io7 0 {xw*vdd}
 VRST rstn 0 {vdd}
 VF fsrc 0 {vf}
 RF fsrc fpin {rf}
@@ -31,7 +38,7 @@ RPS spin s {rpad}
 CPS s 0 {cpad}
 XTOP 0 vdd u0 u1 u2 u3 u4 u5 u6 u7
 + o0 o1 o2 o3 o4 o5 o6 o7
-+ io0 0 0 0 0 0 0 0
++ io0 io1 io2 io3 io4 io5 io6 io7
 + ioo0 ioo1 ioo2 ioo3 ioo4 ioo5 ioo6 ioo7
 + oe0 oe1 oe2 oe3 oe4 oe5 oe6 oe7
 + f s a2 a3 a4 a5 a6 a7 vdd 0 rstn tt_um_hal000h_analog_char
@@ -107,23 +114,38 @@ foreach k 0 1 2 3
   let vsense = v(spin)
   echo "RESULT case=3 var=$k vy0=$&vy0 vy1=$&vy1 vy2=$&vy2 vy3=$&vy3 v_sense=$&vsense"
 end
-* case 4: MODE 4 is idle (supply tap removed); SENSE on a 10x probe should read ~0.
-* Short transient from zero initial conditions (uic): the DC solve with every switch
-* open can take hours at some corners.
+* case 4: MODE 4 dot product, static: SAMPLE + SHARE on, x = w = 1111, FORCE = 1.0 V, so every
+* unit and the share node sit at FORCE; SENSE (330k pull-up) shows the follower level.
 alterparam s0 = 0
 alterparam s1 = 0
 alterparam m0 = 0
 alterparam m1 = 0
 alterparam m2 = 1
+alterparam smp = 1
+alterparam shr = 1
+alterparam xw = 1
+alterparam rf = 1
+alterparam vf = 1.0
+alterparam vs = 3.3
+alterparam rs = 330k
+reset
+op
+let vy = v(xtop.xcim.y)
+let vsense = v(spin)
+echo "RESULT case=4 v_y=$&vy v_sense=$&vsense"
+* case 6: MODE 5 is idle; SENSE on a 10x probe should read ~0. Short transient from zero
+* initial conditions (uic): the DC solve with every switch open can take hours.
+alterparam m0 = 1
 alterparam smp = 0
 alterparam shr = 0
+alterparam xw = 0
 alterparam vf = 0
 alterparam vs = 0
 alterparam rs = 10meg
 reset
 tran 1n 2u uic
 meas tran vsense find v(spin) at=2u
-echo "RESULT case=4 v_sense=$&vsense"
+echo "RESULT case=6 v_sense=$&vsense"
 * The ring-oscillator divider check is in tb_top_ro.spice (typical corner only).
 .endc
 .end

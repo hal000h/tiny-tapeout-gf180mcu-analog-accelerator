@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate structural Verilog for the digital macro from the simulated SPICE netlists.
 
-The macro holds the decoder, ring oscillator + divider and tie-low cells, flattened to
+The macro holds the decoders (MODE, dot product), ring oscillator + divider and tie-low cells, flattened to
 gf180mcu_fd_sc_mcu7t5v0 instances, so the layout matches what sim/ simulated.
 Usage: python spice2v.py > dig.v          (structural Verilog for OpenROAD)
        python spice2v.py --spice > dig.spice  (LVS schematic, plain pin names, VDPWR/VGND ports)
@@ -15,7 +15,7 @@ SC = "gf180mcu_fd_sc_mcu7t5v0__"
 PINS = {  # std-cell port order in the PDK SPICE (power pins handled separately)
     "inv_1": ["I", "ZN"], "buf_2": ["I", "Z"], "nand2_1": ["A1", "A2", "ZN"],
     "and2_1": ["A1", "A2", "Z"], "and3_1": ["A1", "A2", "A3", "Z"],
-    "dffrnq_1": ["D", "RN", "CLK", "Q"], "tiel": ["ZN"],
+    "dffrnq_1": ["D", "RN", "CLK", "Q"], "tiel": ["ZN"], "or2_1": ["A1", "A2", "Z"],
 }
 
 
@@ -65,14 +65,14 @@ def main():
     for t in top_body:
         args = [a for a in t[1:] if "=" not in a]
         cell, nets = args[-1], args[:-1]
-        if cell == "decoder" or cell == "ro_div":
+        if cell in ("decoder", "cimdec", "ro_div"):
             flatten(cell, dict(zip(defs[cell][0], nets)), defs, t[0] + "_", insts)
         elif cell == SC + "tiel":
             insts.append(("tiel", t[0], {"ZN": nets[0]}))
     nets = set(n for _, _, c in insts for n in c.values())
     # macro ports: TT digital pins it touches, plus decoder outputs used by analog blocks
     tt_pins = sorted(n for n in nets if re.match(r"(ui_in|uio_in|uo_out|uio_out|uio_oe)\[|rst_n$", n))
-    dec_out = defs["decoder"][0][7:-2]  # lb .. h3_b
+    dec_out = defs["decoder"][0][7:-2] + defs["cimdec"][0][13:-2]  # lb .. h3_b, cf0 .. cen
     ins = [p for p in tt_pins if p.startswith(("ui_in", "uio_in")) or p == "rst_n"]
     outs = [p for p in tt_pins if p not in ins] + dec_out
     if "--spice" in sys.argv:

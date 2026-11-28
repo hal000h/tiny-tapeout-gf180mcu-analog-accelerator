@@ -1,0 +1,55 @@
+* MODE 4 dot product: for each S = 0..4 (p_i = 1 for i < S), sample vin onto the units
+* (to vin if p_i; the others keep the 0 V from reset), then share; read V(y) and the SENSE pad.
+* Sequence: reset (all f on, sh on, vin = 0) 0-1us; sample 2-12us; share 14-24us.
+.include header.spice
+.param vin=1.0 rsrc=550 cpad=5p tr=1n rpad=550 cprobe=10p rpu=330k
+.param p0=0 p1=0 p2=0 p3=0
+VDD vdd 0 {vdd}
+VIN src 0 pwl(0 0 1.2u 0 {1.2u+tr} {vin})
+RSRC src pad {rsrc}
+CPAD pad 0 {cpad}
+* f_i = SAMPLE & (p_i | SHARE): on during reset (SAMPLE and SHARE both on, vin = 0);
+* during sampling (2-12us, SHARE off) only if p_i.
+VF0 f0 0 pwl(0 {vdd} 1u {vdd} {1u+tr} 0 2u 0 {2u+tr} {p0*vdd} 12u {p0*vdd} {12u+tr} 0)
+VF1 f1 0 pwl(0 {vdd} 1u {vdd} {1u+tr} 0 2u 0 {2u+tr} {p1*vdd} 12u {p1*vdd} {12u+tr} 0)
+VF2 f2 0 pwl(0 {vdd} 1u {vdd} {1u+tr} 0 2u 0 {2u+tr} {p2*vdd} 12u {p2*vdd} {12u+tr} 0)
+VF3 f3 0 pwl(0 {vdd} 1u {vdd} {1u+tr} 0 2u 0 {2u+tr} {p3*vdd} 12u {p3*vdd} {12u+tr} 0)
+EF0 f0_b 0 vdd f0 1
+EF1 f1_b 0 vdd f1 1
+EF2 f2_b 0 vdd f2 1
+EF3 f3_b 0 vdd f3 1
+VH sh 0 pwl(0 {vdd} 0.9u {vdd} {0.9u+tr} 0 14u 0 {14u+tr} {vdd} 24u {vdd} {24u+tr} 0)
+EH sh_b 0 vdd sh 1
+XC pad sf_out f0 f0_b f1 f1_b f2 f2_b f3 f3_b sh sh_b vdd vdd 0 cim4
+RPS sf_out sense {rpad}
+CPS sense 0 {cpad+cprobe}
+RPU sense vdd {rpu}
+.control
+foreach s 0 1 2 3 4
+  alterparam p0 = 0
+  alterparam p1 = 0
+  alterparam p2 = 0
+  alterparam p3 = 0
+  if $s > 0
+    alterparam p0 = 1
+  end
+  if $s > 1
+    alterparam p1 = 1
+  end
+  if $s > 2
+    alterparam p2 = 1
+  end
+  if $s > 3
+    alterparam p3 = 1
+  end
+  reset
+  tran 5n 30u 0 20n
+  * read while SHARE is still on (no share-switch injection) and after it opens
+  meas tran vy find v(xc.y) at=23.9u
+  meas tran vs find v(sense) at=23.9u
+  meas tran vy_off find v(xc.y) at=29u
+  meas tran vs_off find v(sense) at=29u
+  echo "RESULT s=$s vy=$&vy vs=$&vs vy_off=$&vy_off vs_off=$&vs_off"
+end
+.endc
+.end

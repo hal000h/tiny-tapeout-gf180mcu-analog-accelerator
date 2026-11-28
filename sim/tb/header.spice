@@ -8,6 +8,7 @@
 .include ../cells/tg.spice
 .include ../cells/dlite_core.spice
 .include ../cells/sf.spice
+.include ../cells/cim.spice
 .include ../cells/devs.spice
 .include @@PDK_NGSPICE@@/../../libs.ref/gf180mcu_fd_sc_mcu7t5v0/spice/gf180mcu_fd_sc_mcu7t5v0.spice
 .include ../cells/ro.spice

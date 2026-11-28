@@ -133,7 +133,8 @@ def top(outs, results: Path, name="top"):
                 checks = {1: lambda p: 0 < p["r_loop"] < 3000,
                       2: lambda p: 0.2 < p["v_sense"] < 3.1,
                       3: lambda p: abs(p[f"vy{int(p['var'])}"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
-                      4: lambda p: abs(p["v_sense"]) < 0.05,
+                      4: lambda p: abs(p["v_y"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
+                      6: lambda p: abs(p["v_sense"]) < 0.05,
                       5: lambda p: 0.4e6 < p["f_uo0"] < 1.5e6}
                 try:
                     ok = checks[c](p)
@@ -143,6 +144,28 @@ def top(outs, results: Path, name="top"):
                                  values=" ".join(f"{k}={v:.4g}" for k, v in p.items())))
     _write(results / f"{name}.csv", rows)
     return rows
+
+
+def cim(outs, results: Path, vin=1.0):
+    """Dot product: V(y) and V(sense) per S, read with SHARE still on (and, for comparison,
+    after SHARE opens); a linear fit vs S gives the step and INL."""
+    pat = re.compile(r"(\w+)=([-+0-9.eE]+)")
+    rows, summary = [], []
+    for corner, temp, d, stdout in outs:
+        pts = [{k: float(v) for k, v in pat.findall(l)} for l in stdout.splitlines() if l.startswith("RESULT")]
+        S = np.array([p["s"] for p in pts]); vy = np.array([p["vy"] for p in pts]); vs = np.array([p["vs"] for p in pts])
+        k, off = np.polyfit(S, vy, 1); ks, offs = np.polyfit(S, vs, 1)
+        vyo = np.array([p["vy_off"] for p in pts]); ko, offo = np.polyfit(S, vyo, 1)
+        for p, e in zip(pts, vy - (k * S + off)):
+            rows.append(dict(corner=corner, temp=temp, s=int(p["s"]), vy=p["vy"], vs=p["vs"], inl_mV=e * 1e3,
+                             vy_after_share_off=p["vy_off"]))
+        summary.append(dict(corner=corner, temp=temp, step_mV=k * 1e3, ideal_step_mV=vin / 4 * 1e3,
+                            offset_mV=off * 1e3, inl_max_mV=np.abs(vy - (k * S + off)).max() * 1e3,
+                            sense_step_mV=ks * 1e3, sense_inl_max_mV=np.abs(vs - (ks * S + offs)).max() * 1e3,
+                            inl_after_share_off_mV=np.abs(vyo - (ko * S + offo)).max() * 1e3))
+    _write(results / "cim_points.csv", rows)
+    _write(results / "cim_summary.csv", summary)
+    return summary
 
 
 DEVS = {0: ("n", 1.0, 0.28), 1: ("n", 10.0, 1.0), 2: ("p", 1.0, 0.28), 3: ("p", 10.0, 1.0)}
