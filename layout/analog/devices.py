@@ -21,6 +21,8 @@ DEVICES = {
     "p_10_1":    ("pfet_03v3", "w 10.0 l 1.0 nf 1 guard 0 diffcov 70 topc 0 botc 1"),     # DUT p large
     "n_10_028":  ("nfet_03v3", "w 2.5 l 0.28 nf 4 guard 0 diffcov 70 topc 0 botc 1"),     # TG large NMOS (4 x 2.5 = 10 um)
     "p_20_028":  ("pfet_03v3", "w 5.0 l 0.28 nf 4 guard 0 diffcov 70 topc 1 botc 0"),     # TG large PMOS (4 x 5 = 20 um)
+    "n_1_1t":    ("nfet_03v3", "w 1.0 l 1.0 nf 1 guard 0 diffcov 70 topc 0 botc 1"),  # long-L TG NMOS
+    "p_2_1t":    ("pfet_03v3", "w 2.0 l 1.0 nf 1 guard 0 diffcov 70 topc 1 botc 0"),  # long-L TG PMOS
     "p_16_05":   ("pfet_03v3", "w 4.0 l 0.5 nf 4 guard 0 diffcov 70 botc 0"),      # follower PMOS (4 x 4 = 16 um)
     "n_2_028":   ("nfet_03v3", "w 2.0 l 0.28 nf 1 guard 0 diffcov 70 topc 0"),     # follower drain switch
 }

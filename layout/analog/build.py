@@ -224,6 +224,34 @@ def tg(name, ndev, pdev):
     return c.save()
 
 
+def nsw(name):
+    """NMOS-only switch a<->b (gate en), with a vss rail and substrate taps below.
+
+    Same construction as the NMOS half of tg(): a/b are vertical metal2 lines from the S/D
+    columns up to a common height, and en leaves under the device and climbs the left
+    edge so the cell is controlled from its top. Ports: a, b, en, vss.
+    """
+    c = Cell(name)
+    ndev = "n_1_028"
+    n = c.use(ndev, 0, 0, "MN")
+    sd = n["sd"]; xs_all = [ctr(b)[0] for b in sd]
+    y_line = ctr(sd[0])[1] + 652                  # lines as tall as in tg_s, for routing alike
+    for side, i in (("a", 0), ("b", 1)):
+        x, y = ctr(sd[i])
+        c.via("via1", x, y); c.wire("metal2", x, y, x, y_line)
+        c.port(side, "metal2", x, (y + y_line) // 2)
+    gx, gy = gate_via(c, n["gate"][0], sd[0], -1)
+    y_vss = gy - PAD_HY - 120
+    c.wire("metal1", min(xs_all) - 40, y_vss, max(xs_all) + 40, y_vss, M1HW)
+    c.tap_row("psub", min(xs_all), max(xs_all), y_vss)
+    x_l = xs_all[0] - PAD_HX - 56 - W2 - 40
+    y_top = y_line + 400
+    c.wire("metal2", gx, gy, x_l, gy); c.wire("metal2", x_l, gy, x_l, y_top)
+    c.port("en", "metal2", x_l, y_top - 20)
+    c.port("vss", "metal1", min(xs_all), y_vss, "ground")
+    return c.save()
+
+
 def sf(name):
     """PMOS source follower (body = source, own n-well) with an NMOS switch in its drain.
 
@@ -643,15 +671,124 @@ def cim4(name):
     return c.save()
 
 
+def ret4(name):
+    """Retention variants: four columns, each a sample switch (min-L TG, long-L TG, two
+    stacked TGs, NMOS-only) from vin to a hold node h_k on one MOM unit, read by its own
+    PMOS follower onto `sense`.
+
+    Per column: switch(es) and follower in the top row, the unit below with its signal
+    plate on the top bus. h_k rises on metal3 between switch and follower (into the unit
+    and over to the follower's gate). vin and sense are metal4 buses across the row, so
+    they cross the metal3 hold nodes without touching them. Column vdd rails are joined
+    by metal2 stubs to a metal3 line above the cell; the stacked pair's controls are
+    joined above the cell too. Ports: vin, sense, s0, s0_b, s1, s1_b, s2, s2_b, s3,
+    e0..e3, vdd, vss.
+    """
+    c = Cell(name)
+    psf0 = ports("sf"); bsf0 = cell_bbox("sf")
+    bu = cell_bbox("mom_u")
+    TGAP, SFGAP = 300, 600
+    y_h, y_m, y_v = 170, 330, 490           # via2 heights on the switch lines
+    cols, col_x = [], []
+    x_col = 0                                # columns sized to their content (>= one unit)
+    for k, cells in enumerate((["tg_s"], ["tg_sl"], ["tg_s", "tg_s"], ["nsw"])):
+        col_x.append(x_col)
+        x = x_col + 400
+        sw = []
+        for j, cell in enumerate(cells):
+            b0 = cell_bbox(cell)
+            p_, b_ = c.sub(cell, x - b0[0], 0, f"XS{k}{j}")
+            sw.append((p_, b_)); x = b_[2] + TGAP
+        cols.append(sw)
+        content = x - TGAP + SFGAP + (bsf0[2] - bsf0[0]) - x_col + 200
+        x_col += max(bu[2] - bu[0], content) + 200
+    y_vss = cols[0][0][0]["vss"][2]
+    ysf = y_vss - psf0["vss"][2]
+    y_cap_top = min(min(b[1] for p_, b in col) for col in cols)
+    y_cap_top = min(y_cap_top, bsf0[1] + ysf) - 400
+    sfs, units = [], []
+    for k, sw in enumerate(cols):
+        xsf = sw[-1][1][2] + SFGAP - bsf0[0]
+        sf_, bsf = c.sub("sf", xsf, ysf, f"XF{k}")
+        u, ub = c.sub("mom_u", col_x[k] - bu[0], y_cap_top - bu[3], f"XU{k}")
+        sfs.append((sf_, bsf)); units.append(ub)
+        # stacked pair: middle node on metal3
+        if len(sw) == 2:
+            (pa, _), (pb, _) = sw
+            c.via("via2", pa["b"][1], y_m); c.via("via2", pb["a"][1], y_m)
+            c.wire("metal3", pa["b"][1], y_m, pb["a"][1], y_m)
+        # hold node: last switch b -> x_h -> down into the unit, up to the follower gate
+        pl = sw[-1][0]
+        x_h = bsf[0] - 240
+        _, xin, yin = sf_["in"]
+        c.via("via2", pl["b"][1], y_h)
+        c.wire("metal3", pl["b"][1], y_h, x_h, y_h)
+        c.wire("metal3", x_h, ub[3] - 60, x_h, yin)
+        c.via("via2", xin, yin); c.wire("metal3", x_h, yin, xin, yin)
+        # vin: first switch a -> via2 + via3 onto the metal4 vin bus
+        pa0 = sw[0][0]
+        c.via("via2", pa0["a"][1], y_v); c.via("via3", pa0["a"][1], y_v)
+        # sense: follower out -> via3 onto the metal4 sense bus
+        c.via("via3", sf_["out"][1], sf_["out"][2])
+    x_vin0 = cols[0][0][0]["a"][1] - 400
+    c.wire("metal4", x_vin0, y_v, cols[-1][0][0]["a"][1], y_v)
+    y_s = sfs[0][0]["out"][2]
+    x_s1 = sfs[-1][1][2] + 300
+    c.wire("metal4", sfs[0][0]["out"][1], y_s, x_s1, y_s)
+    # controls: the stacked pair's two en and two en_b leads joined above the cell
+    y_top = max(p_["en"][2] for col in cols for p_, _ in col)
+    y_j1, y_j2 = y_top + 120, y_top + 320
+    y_vj = max(sf_["in"][2] for sf_, _ in sfs) + 300   # above the hold nodes' metal3 into the followers
+    pa, pb = cols[2][0][0], cols[2][1][0]
+    for k_, y in (("en", y_j1), ("en_b", y_j2)):
+        for p_ in (pa, pb):
+            c.wire("metal2", p_[k_][1], p_[k_][2], p_[k_][1], y); c.via("via2", p_[k_][1], y)
+        c.wire("metal3", pa[k_][1], y, pb[k_][1], y)
+    # vdd: each TG column's rail extended right, a metal2 stub up to a metal3 join line
+    y_vdd = cols[0][0][0]["vdd"][2]
+    xvs = []
+    for sw in cols[:3]:
+        xl = sw[0][0]["vdd"][1]; xr = sw[-1][1][2] + 150
+        c.wire("metal1", xl, y_vdd, xr, y_vdd, M1HW)
+        c.via("via1", xr, y_vdd); c.wire("metal2", xr, y_vdd, xr, y_vj); c.via("via2", xr, y_vj)
+        xvs.append(xr)
+    c.wire("metal3", xvs[0], y_vj, xvs[-1], y_vj)
+    # vss: one rail; vss plates (bottom buses) bridged on metal4, up the left side
+    x0 = cols[0][0][1][0] - 300
+    c.wire("metal1", x0, y_vss, sfs[-1][1][2], y_vss, M1HW)
+    y_b = units[0][1] + 60
+    x_vs = min(units[0][0], x0) - 300
+    c.wire("metal4", x_vs, y_b, units[-1][2] - 100, y_b)
+    c.wire("metal4", x_vs, y_b, x_vs, y_vss)
+    for v in ("via3", "via2", "via1"):
+        c.via(v, x_vs, y_vss)
+    c.wire("metal1", x_vs, y_vss, x0, y_vss, M1HW)
+    # ports
+    c.port("vin", "metal4", x_vin0 + 60, y_v)
+    c.port("sense", "metal4", x_s1 - 60, y_s)
+    for k, sw in enumerate(cols):
+        p_ = sw[0][0]
+        c.port(f"s{k}" if k < 3 else "s3", "metal2", p_["en"][1], p_["en"][2])
+        if k < 3:
+            c.port(f"s{k}_b", "metal2", p_["en_b"][1], p_["en_b"][2])
+        c.port(f"e{k}", "metal2", sfs[k][0]["en"][1], sfs[k][0]["en"][2])
+    c.port("vdd", "metal1", cols[0][0][0]["vdd"][1], y_vdd, "power")
+    c.port("vss", "metal1", x_vs + 200, y_vss, "ground")
+    return c.save()
+
+
 CELLDEFS = {
     "tg_s": (lambda: tg("tg_s", "n_1_028", "p_2_028"), "tg", {"wn": "1u", "wp": "2u"}),
     "tg_l": (lambda: tg("tg_l", "n_10_028", "p_20_028"), "tg", {"wn": "10u", "wp": "20u"}),
     "sf": (lambda: sf("sf"), "sf_p", {}),
+    "tg_sl": (lambda: tg("tg_sl", "n_1_1t", "p_2_1t"), "tg", {"wn": "1u", "wp": "2u", "l": "1u"}),
+    "nsw": (lambda: nsw("nsw"), None, {}),
     "mom_u": (lambda: mom(*MOM_UNIT), None, {}),
     "mom_x2": (lambda: mom_array("mom_x2", 2), None, {}),
     "mom_x4": (lambda: mom_array("mom_x4", 4), None, {}),
     "kblock": (lambda: kblock("kblock"), "kelvin", {}),
     "cim4": (lambda: cim4("cim4"), "cim4", {}),
+    "ret4": (lambda: ret4("ret4"), "ret4", {}),
     "dl0": (lambda: dlite("dl0", 1, 1), "dlite_sf", {}),
     "dl1": (lambda: dlite("dl1", 2, 1), "dlite_sf", {}),
     "dl2": (lambda: dlite("dl2", 1, 2), "dlite_sf", {}),
@@ -734,7 +871,7 @@ def lvs(name, subckt, params):
 def schematic(subckt, params, name):
     """Flatten a sim/cells subckt to nfet_03v3/pfet_03v3 instances, as a subckt named `name`."""
     import itertools
-    text = "\n".join((SIM / f).read_text() for f in ("devices.spice", "tg.spice", "dlite_core.spice", "sf.spice", "devs.spice", "cim.spice"))
+    text = "\n".join(f.read_text() for f in sorted(SIM.glob("*.spice")))   # every sim cell netlist
     lines = []
     for l in text.splitlines():
         if l.startswith("+") and lines: lines[-1] += " " + l[1:]
