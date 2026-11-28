@@ -600,6 +600,16 @@ def check(name):
     return drc, whys
 
 
+def pex(name):
+    """Extract cells/<name>.mag with parasitic capacitances to cells/<name>_pex.spice."""
+    run_magic([f"addpath {dv.GEN}", f"addpath {CELLS}", f"load {name}", "select top cell",
+               "extract do capacitance", "extract do coupling", "extract all",
+               "ext2spice cthresh 0.01", "ext2spice rthresh 0", "ext2spice hierarchy off",
+               "ext2spice subcircuit top on",
+               f"ext2spice -o {CELLS}/{name}_pex.spice {name}"], f"{name}_pex")
+    return CELLS / f"{name}_pex.spice"
+
+
 def capacitance(name):
     """Extracted A-B and plate-to-substrate capacitance of a MOM cell, in fF."""
     run_magic([f"addpath {CELLS}", f"load {name}", "select top cell", "extract do coupling",
