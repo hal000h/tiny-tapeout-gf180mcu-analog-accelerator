@@ -8,7 +8,7 @@ Usage: python pex_cim.py [--corners=typical,ff] [--temps=27,85]
 import argparse, itertools, os, re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import run, analyse
+import run, analyse, pexfix
 
 HERE = Path(__file__).resolve().parent
 CELLS = HERE.parent / "layout" / "analog" / "cells"
@@ -17,6 +17,7 @@ CELLS = HERE.parent / "layout" / "analog" / "cells"
 def netlist():
     """Extracted cim4 renamed to cim4_pex, with probe-able names for y and the unit nodes."""
     t = (CELLS / "cim4_pex.spice").read_text().replace(" **FLOATING", "")
+    t = pexfix.own_junctions(t)   # Magic double-counts some S/D areas (see pexfix)
     t = t.replace("XH3/b", "y")
     t = re.sub(r"XU(\d)/A", r"c\1", t)
     t = re.sub(r"\S*/\S*", lambda m: m.group(0).replace("/", "_"), t)

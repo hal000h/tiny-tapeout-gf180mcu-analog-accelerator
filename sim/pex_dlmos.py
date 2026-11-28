@@ -9,7 +9,7 @@ Usage: python pex_dlmos.py [--corners=typical,ff] [--temps=27,85]
 import argparse, itertools, os, re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import run, analyse
+import run, analyse, pexfix
 
 HERE = Path(__file__).resolve().parent
 CELLS = HERE.parent / "layout" / "analog" / "cells"
@@ -21,6 +21,7 @@ NETS = {"vin": "pad", "sense": "sf_out", "sample": "sample", "sample_b": "sample
 def netlist():
     """Extracted dl4 with x / y named (Magic names them after the switch pins)."""
     t = (CELLS / "dl4_pex.spice").read_text()
+    t = pexfix.own_junctions(t)   # Magic double-counts some S/D areas (see pexfix)
     t = t.replace("XTS/b", "x").replace("XTH/b", "y").replace(" **FLOATING", "")
     return re.sub(r"\S*/\S*", lambda m: m.group(0).replace("/", "_"), t)
 

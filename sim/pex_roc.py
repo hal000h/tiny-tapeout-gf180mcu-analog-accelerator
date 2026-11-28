@@ -2,13 +2,13 @@
 """Post-layout simulation of the custom-transistor ring oscillator (roc).
 
 Runs tb_roc.spice with layout/analog/cells/roc_pex.spice (Magic extraction with parasitic
-C) in place of ro_c; the instance is built by port name. Writes results/roc_pex.csv.
+C; S/D areas per device, see pexfix.py) in place of ro_c; the instance is built by port name. Writes results/roc_pex.csv.
 Usage: python pex_roc.py [--corners=typical,ff] [--temps=27,85]
 """
 import argparse, itertools, os, re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import run, analyse
+import run, analyse, pexfix
 
 HERE = Path(__file__).resolve().parent
 CELLS = HERE.parent / "layout" / "analog" / "cells"
@@ -17,6 +17,7 @@ NETS = {"en": "en", "out": "out", "vdd": "vdd", "vss": "0"}   # roc port -> test
 
 def netlist():
     t = (CELLS / "roc_pex.spice").read_text().replace(" **FLOATING", "")
+    t = pexfix.own_junctions(t)   # Magic's lumped S/D areas are wrong here (see pexfix)
     return re.sub(r"\S*/\S*", lambda m: m.group(0).replace("/", "_"), t)
 
 

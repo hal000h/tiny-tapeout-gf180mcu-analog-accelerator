@@ -8,7 +8,7 @@ Usage: python pex_ret.py [--corners=typical,ff] [--temps=27,85]
 import argparse, itertools, os, re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import run, analyse
+import run, analyse, pexfix
 
 HERE = Path(__file__).resolve().parent
 CELLS = HERE.parent / "layout" / "analog" / "cells"
@@ -17,6 +17,7 @@ SCH_PORTS = "vin sense s0 s0_b s1 s1_b s2 s2_b s3 e0 e1 e2 e3 vdd vss".split()
 
 def netlist():
     t = (CELLS / "ret4_pex.spice").read_text().replace(" **FLOATING", "")
+    t = pexfix.own_junctions(t)   # Magic double-counts some S/D areas (see pexfix)
     t = re.sub(r"XU(\d)/A", r"h\1", t)
     t = re.sub(r"\S*/\S*", lambda m: m.group(0).replace("/", "_"), t)
     ports = re.search(r"^\.subckt ret4 (.*)$", t, re.M).group(1).split()

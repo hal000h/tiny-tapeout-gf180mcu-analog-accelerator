@@ -9,7 +9,7 @@ Usage: python pex.py [--corners typical,ff] [--temps 27,85]
 import argparse, itertools, os, re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import run, analyse
+import run, analyse, pexfix
 
 HERE = Path(__file__).resolve().parent
 CELLS = HERE.parent / "layout" / "analog" / "cells"
@@ -19,6 +19,7 @@ VARS = {0: "dl0", 1: "dl1", 2: "dl2", 3: "dl3"}
 def netlist(cell):
     """Extracted subckt with x/y renamed (Magic names them after the switch pins)."""
     t = (CELLS / f"{cell}_pex.spice").read_text()
+    t = pexfix.own_junctions(t)   # Magic double-counts some S/D areas (see pexfix)
     t = t.replace("XTS/b", "x").replace("XTH/b", "y").replace(" **FLOATING", "")  # Magic annotation ngspice rejects
     t = re.sub(r"[^\s]*/[^\s]*", lambda m: m.group(0).replace("/", "_"), t)   # other hierarchical names
     return t

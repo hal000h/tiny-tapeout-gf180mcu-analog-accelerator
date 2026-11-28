@@ -8,7 +8,7 @@ Usage: python pex_mma.py [--corners=typical,ff] [--temps=27,85]
 import argparse, itertools, os, re
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-import run, analyse
+import run, analyse, pexfix
 
 HERE = Path(__file__).resolve().parent
 CELLS = HERE.parent / "layout" / "analog" / "cells"
@@ -17,6 +17,7 @@ CELLS = HERE.parent / "layout" / "analog" / "cells"
 def netlist():
     """Extracted mma8 renamed to mma8_pex, with the shared node named y."""
     t = (CELLS / "mma8_pex.spice").read_text().replace(" **FLOATING", "")
+    t = pexfix.own_junctions(t)   # Magic double-counts some S/D areas (see pexfix)
     t = t.replace("XS/b", "y")
     t = re.sub(r"\S*/\S*", lambda m: m.group(0).replace("/", "_"), t)
     return t.replace(".subckt mma8 ", ".subckt mma8_pex ").replace(".ends mma8", ".ends mma8_pex")
