@@ -10,18 +10,21 @@ Two analog pins are used: **FORCE** (`ua[0]`, driven by the instrument) and **SE
 | 1 | Pad loopback | FORCE to SENSE through one large transmission gate |
 | 2 | Test transistors | `SEL` (`ui[4:3]`) picks a diode-connected device, Kelvin-connected: FORCE carries the current, SENSE measures the voltage |
 | 3 | Charge sharing | `SEL` picks one of four sample/share cells; `SAMPLE` and `SHARE` (`ui[5]`, `ui[6]`) drive its switches |
-| 4–7 | Idle | As MODE 0 |
+| 4 | Dot product | Four capacitor units charged from FORCE where X[i] AND W[i], then shared; read via a follower on SENSE |
+| 5–7 | Idle | As MODE 0 |
 
-**Charge-sharing cells (MODE 3).** Each cell has a sample switch (FORCE to C1), a share switch (C1 to C2), and a PMOS source follower that buffers C2 onto SENSE. The follower's body is tied to its source, and it needs an external pull-up on SENSE. C1 and C2 are metal-oxide-metal (MOM) finger capacitors on Metal1–Metal4, built from identical ~243 fF unit cells, so each ratio is set by unit count:
+**Charge-sharing cells (MODE 3).** Each cell has a sample switch (FORCE to C1), a share switch (C1 to C2), and a PMOS source follower that buffers C2 onto SENSE. The follower's body is tied to its source, and it needs an external pull-up on SENSE. C1 and C2 are metal-oxide-metal (MOM) finger capacitors on Metal1–Metal4, built from identical ~238 fF unit cells, so each ratio is set by unit count:
 
 | SEL | C1 : C2 | Extracted C1 / C2 | Expected V(C2) / V(C1) after sharing |
 |---|---|---|---|
-| 0 | 1 : 1 | 246 / 248 fF | 0.498 |
-| 1 | 2 : 1 | 487 / 248 fF | 0.662 |
-| 2 | 1 : 2 | 246 / 488 fF | 0.335 |
-| 3 | 1 : 4 | 246 / 967 fF | 0.203 |
+| 0 | 1 : 1 | 240 / 242 fF | 0.498 |
+| 1 | 2 : 1 | 478 / 243 fF | 0.663 |
+| 2 | 1 : 2 | 240 / 480 fF | 0.333 |
+| 3 | 1 : 4 | 240 / 956 fF | 0.201 |
 
 There is no reset transistor. C1 and C2 are reset by driving FORCE to 0 V with SAMPLE and SHARE both on.
+
+**Dot product (MODE 4).** Four identical MOM units (about 238 fF each). The inputs are X[3:0] (`ui[7]`, `uio[1..3]`) and W[3:0] (`uio[4..7]`). The decoder closes unit i's sample switch only when SAMPLE is on and X[i] AND W[i] (or SHARE is also on, for reset). SHARE then joins the four units, and a PMOS follower reads them. The result is V ≈ V_FORCE × S / 4, where S = Σ X[i]·W[i].
 
 **Test transistors (MODE 2).** All are 3.3 V devices, diode-connected:
 
@@ -67,6 +70,18 @@ Simulated, post-layout, across process corners and −40 to 85 °C:
 - Offset −1 to −4 mV
 - Non-linearity under 1.6 mV
 - C2 droop under 2.5 mV per ms
+
+**Dot product (MODE 4).** Use the same 330 kΩ pull-up as MODE 3, and keep FORCE at or below about 1.6 V.
+1. **Reset:** FORCE = 0 V, SAMPLE = 1, SHARE = 1. This resets all units, whatever X and W are.
+2. Set SHARE = 0.
+3. Set X and W.
+4. **Sample:** FORCE = V_in, then SAMPLE = 0. Units with X[i]·W[i] = 1 charge to V_in; the rest stay at 0 V.
+5. **Share:** SHARE = 1. **Read SENSE while SHARE is still on.** Releasing SHARE first adds switch charge injection (about 28 mV of non-linearity in simulation).
+
+Post-layout simulation, FORCE = 1 V, across corners and −40 to 85 °C:
+- step 243.6–244.9 mV per unit of S;
+- non-linearity under 0.7 mV;
+- constant offset of +16 to +20 mV (from coupling onto the shared node; S = 0 measures it).
 
 **Ring oscillator.** Release `rst_n`, set `uio[0]` = 1, and measure the frequency on `uo[0]` (÷256) or `uo[1]` (÷16384). The oscillator frequency is 256 × f(`uo[0]`). Simulated before layout: 141–337 MHz at 3.3 V across corners and temperatures, so `uo[0]` is about 0.55–1.3 MHz; expect lower on silicon. Sweep VDPWR or temperature to see the oscillator's sensitivity.
 

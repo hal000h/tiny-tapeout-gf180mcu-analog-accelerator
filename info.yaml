@@ -3,7 +3,7 @@ project:
   title:        "GF180 analog characterisation: switched-capacitor charge sharing"      # Project title
   author:       "hal000h"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "Sample/share MOM capacitor cells with source-follower readout, Kelvin test transistors, pad loopback and a ring oscillator"      # One line description of what your project does
+  description:  "Charge-sharing MOM capacitor cells and a 4-input dot product with follower readout, Kelvin test transistors, pad loopback, ring oscillator"      # One line description of what your project does
   language:     "Analog" # other examples include Verilog, Amaranth, VHDL, etc
   clock_hz:     0       # Clock frequency in Hz (or 0 if not applicable)
 
@@ -32,7 +32,7 @@ pinout:
   ui[4]: "SEL[1]"
   ui[5]: "SAMPLE"
   ui[6]: "SHARE"
-  ui[7]: ""
+  ui[7]: "X[0]"
 
   # Outputs
   uo[0]: "RO / 256"
@@ -46,13 +46,13 @@ pinout:
 
   # Bidirectional pins
   uio[0]: "RO_EN (input)"
-  uio[1]: ""
-  uio[2]: ""
-  uio[3]: ""
-  uio[4]: ""
-  uio[5]: ""
-  uio[6]: ""
-  uio[7]: ""
+  uio[1]: "X[1] (input)"
+  uio[2]: "X[2] (input)"
+  uio[3]: "X[3] (input)"
+  uio[4]: "W[0] (input)"
+  uio[5]: "W[1] (input)"
+  uio[6]: "W[2] (input)"
+  uio[7]: "W[3] (input)"
 
   # Analog pins - make sure to also set "analog_pins" above, else the pins won't be connected
   ua[0]: "FORCE (analog in)"
