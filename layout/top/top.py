@@ -30,13 +30,17 @@ def um(v):
 
 
 # ---- placement -------------------------------------------------------------------------
-ROW_TOP = um(271.0)
+# Vertical floorplan derived from the net counts (layout_heights below): the main
+# channel's tracks fill down from just below the macro; the row-1 buses and row 1 sit
+# below them; row 2's buses and channel sit below row 1's lowest block, row 2 below them.
 MACRO_Y = um(325.36 - 29.6)
 VDPWR_X, VGND_X = um(3.84), um(203.84)
-Y_VDD, Y_FORCE, Y_SENSE = um(272.0), um(272.8), um(273.6)
-TRACK0, TRACK_PITCH = um(274.4), um(0.68)
+TRACK_PITCH = um(0.68)
 JUMP = um(1.2)            # metal4 antenna jumper length at each enable drop
 UA0_X, UA1_X = um(327.32), um(283.64)
+STRIP_X0 = um(320.4)      # first strip column (right of kblock), one column per row-2 net
+ROW2 = [("cim4", 8.0)]
+ROW1_DEPTH = um(34.4)     # tallest row-1 block (the D-lite cells)
 
 # block, left edge (um); placed left to right with their tops at ROW_TOP
 ROW = [("dl3", 8.0), ("dl1", None), ("dl2", None), ("dl0", 209.0), ("kblock", None)]
@@ -53,6 +57,34 @@ NETS = {
     **{f"h{k}": (f"dl{k}", "share") for k in range(4)},
     **{f"h{k}_b": (f"dl{k}", "share_b") for k in range(4)},
 }
+# macro output -> (row-2 block, port)
+NETS2 = {
+    **{f"cf{k}": ("cim4", f"f{k}") for k in range(4)},
+    **{f"cf{k}_b": ("cim4", f"f{k}_b") for k in range(4)},
+    "csh": ("cim4", "sh"), "csh_b": ("cim4", "sh_b"), "cen": ("cim4", "en"),
+}
+
+
+
+def layout_heights():
+    """y of every channel element from the macro down, sized by the number of nets."""
+    y_pin = MACRO_Y + um(0.26)
+    n1 = len(NETS) + len(NETS2)                 # every net has a main-channel track
+    track0 = y_pin - um(0.7) - (n1 - 1) * TRACK_PITCH
+    y_sense, y_force, y_vdd = track0 - um(0.8), track0 - um(1.6), track0 - um(2.4)
+    row_top = y_vdd - um(1.0)
+    row1_bottom = row_top - ROW1_DEPTH
+    track2_top = row1_bottom - um(1.2)
+    track2_0 = track2_top - (len(NETS2) - 1) * TRACK_PITCH
+    y_sense2, y_force2, y_vdd2 = track2_0 - um(0.8), track2_0 - um(1.6), track2_0 - um(2.4)
+    row2_top = y_vdd2 - um(1.0)
+    return dict(TRACK0=track0, Y_SENSE=y_sense, Y_FORCE=y_force, Y_VDD=y_vdd, ROW_TOP=row_top,
+                TRACK2_0=track2_0, Y_SENSE2=y_sense2, Y_FORCE2=y_force2, Y_VDD2=y_vdd2, ROW2_TOP=row2_top)
+
+
+globals().update(layout_heights())
+print("floorplan: row1 top %.2f, row2 top %.2f um; main tracks from %.2f, channel 2 from %.2f" %
+      (ROW_TOP / U, ROW2_TOP / U, TRACK0 / U, TRACK2_0 / U))
 
 
 def macro_pins():
@@ -137,8 +169,39 @@ def build():
     c.wire("metal3", bk[2] - um(0.5), yf, UA0_X, yf)        # FORCE bus out to the ua[0] drop
     c.via("via3", UA0_X, yf); c.wire("metal4", UA0_X, yf, UA0_X, um(0.5))
     c.via("via3", UA1_X, ys0); c.wire("metal4", UA1_X, ys0, UA1_X, um(0.5))
+    # ---- row 2 ----
+    blk2 = {}
+    for name, left in ROW2:
+        bb = B.cell_bbox(name)
+        p, b = c.sub(name, um(left) - bb[0], ROW2_TOP - bb[3], "X" + name.upper())
+        blk2[name] = (p, b)
+        assert not (b[0] < VGND_X + um(1.5) and b[2] > VGND_X - um(1.5)), f"{name} overlaps the VGND stripe"
+        assert b[2] < UA1_X - um(2), f"{name} reaches the ua[1] drop"
+    xr = max(b[2] for _, b in blk2.values())
+    # vss: row-2 rail (all row-2 cells share the D-lite rail height) out to the VGND stripe
+    y_vss2 = next(iter(blk2.values()))[0]["vss"][2]
+    c.wire("metal1", min(b[0] for _, b in blk2.values()), y_vss2, VGND_X, y_vss2, B.M1HW)
+    for v in ("via1", "via2", "via3"):
+        c.via(v, VGND_X, y_vss2)
+    # vdd: metal3 bus from the VDPWR stripe, stubs up from each block
+    c.wire("metal3", VDPWR_X, Y_VDD2, xr, Y_VDD2)
+    c.via("via3", VDPWR_X, Y_VDD2)
+    for name, (p, b) in blk2.items():
+        leads = [v[1] for k, v in p.items() if k not in ("vdd", "vss", "vin", "sense")]
+        _, xv, yv = p["vdd"]
+        xs = pick_stub_x(name, p, b, leads)
+        c.wire("metal1", xv, yv, xs, yv, B.M1HW)
+        c.via("via1", xs, yv); c.wire("metal2", xs, yv, xs, Y_VDD2); c.via("via2", xs, Y_VDD2)
+    # FORCE2 / SENSE2: metal3 buses tapped from the metal4 drops to ua[0] / ua[1]
+    c.via("via3", UA0_X, Y_FORCE2); c.wire("metal3", min(b[0] for _, b in blk2.values()), Y_FORCE2, UA0_X, Y_FORCE2)
+    c.via("via3", UA1_X, Y_SENSE2); c.wire("metal3", min(b[0] for _, b in blk2.values()), Y_SENSE2, UA1_X, Y_SENSE2)
+    for name, (p, b) in blk2.items():
+        _, xv, yv = p["vin"]
+        c.via("via3", xv, yv); c.wire("metal4", xv, yv, xv, Y_FORCE2); c.via("via3", xv, Y_FORCE2)
+        _, xs_, ys_ = p["sense"]
+        c.via("via3", xs_, ys_); c.wire("metal4", xs_, ys_, xs_, Y_SENSE2); c.via("via3", xs_, Y_SENSE2)
     # ---- enables: channel routing ----
-    route_enables(c, blk)
+    route_enables(c, blk, blk2)
     return c
 
 
@@ -152,20 +215,29 @@ def pick_stub_x(name, p, b, leads):
     raise RuntimeError(f"no vdd stub position in {name}")
 
 
-def route_enables(c, blk):
+def route_enables(c, blk, blk2):
+    """Main channel: one metal3 track per net. Row-1 nets drop straight to their block;
+    row-2 nets run east to their own strip column, down on metal2 to a channel-2 track,
+    then west to their block. Every final drop starts with a metal4 antenna hop."""
     pins = macro_pins()
     y_pin = MACRO_Y + um(0.26)
-    nets = []
+    nets = []                                  # (net, pin x, main-channel x end, target)
+    strip = {}
+    for i, n in enumerate(NETS2):
+        strip[n] = STRIP_X0 + i * TRACK_PITCH
     for n, (bname, port) in NETS.items():
         layer, xt, yt = blk[bname][0][port]
-        nets.append((n, pins[n], xt, yt, layer))
-    # vertical constraints: if net b's drop column is near net a's pin column, b's track
-    # must be below a's (b's drop would otherwise cross a's pin drop)
+        nets.append((n, pins[n], xt, (xt, yt, layer)))
+    for n, (bname, port) in NETS2.items():
+        layer, xt, yt = blk2[bname][0][port]
+        nets.append((n, pins[n], strip[n], (xt, yt, layer)))
+    # vertical constraints in the main channel: a net whose drop column (or strip column)
+    # is near another net's pin column must take a lower track
     D = um(0.7)
-    below = {n: set() for n, *_ in nets}            # below[a] = nets that must be lower than a
+    below = {n: set() for n, *_ in nets}
     for a, xpa, *_ in nets:
-        for b_, _, xtb, *_ in nets:
-            if a != b_ and abs(xpa - xtb) < D:
+        for b_, _, xeb, _ in nets:
+            if a != b_ and abs(xpa - xeb) < D:
                 below[a].add(b_)
     order, seen, temp = [], set(), set()
     def visit(n):
@@ -178,28 +250,40 @@ def route_enables(c, blk):
         visit(n)
     track = {n: TRACK0 + i * TRACK_PITCH for i, n in enumerate(order)}
     assert max(track.values()) + um(0.6) < y_pin, "channel too small"
-    for n, xp, xt, yt, layer in nets:
-        y = track[n]
-        c.wire("metal2", xp, y_pin, xp, y); c.via("via2", xp, y)
-        # metal4 jumper next to the drop (antenna): the long metal3 track stops JUMP short of
-        # the drop and hops over on metal4, so while metal3 is etched the gate sees only its
-        # short local stub (the macro reaches some drivers only through metal4)
-        jx = xt - JUMP if xp < xt else xt + JUMP
-        assert all(abs(jx - sx) > um(2) and abs(xt - sx) > um(2) for sx in (VDPWR_X, VGND_X)), f"{n}: jumper on a power stripe"
-        c.wire("metal3", xp, y, jx, y)
+    track2 = {n: TRACK2_0 + i * TRACK_PITCH for i, n in enumerate(NETS2)}
+    row1_bottom = min(b[1] for _, b in blk.values())
+    assert max(track2.values()) + um(0.6) < row1_bottom, "channel 2 too small"
+
+    def drop(xfrom, y, target):
+        """Metal4 antenna hop next to the drop, then metal2 down to the port."""
+        xt, yt, layer = target
+        jx = xt - JUMP if xfrom < xt else xt + JUMP
+        assert all(abs(jx - sx) > um(2) and abs(xt - sx) > um(2) for sx in (VDPWR_X, VGND_X)), "jumper on a power stripe"
+        c.wire("metal3", xfrom, y, jx, y)
         c.via("via3", jx, y); c.wire("metal4", jx, y, xt, y); c.via("via3", xt, y)
         c.via("via2", xt, y)
         c.wire("metal2", xt, y, xt, yt)
         if layer == "metal3":
             c.via("via2", xt, yt)
-    # report
-    print(f"routed {len(nets)} enables on tracks {TRACK0/U:.2f}-{max(track.values())/U:.2f} um")
+
+    for n, xp, xe, target in nets:
+        y = track[n]
+        c.wire("metal2", xp, y_pin, xp, y); c.via("via2", xp, y)
+        if n in NETS2:
+            c.wire("metal3", xp, y, xe, y); c.via("via2", xe, y)
+            y2 = track2[n]
+            c.wire("metal2", xe, y, xe, y2); c.via("via2", xe, y2)
+            drop(xe, y2, target)
+        else:
+            drop(xp, y, target)
+    print(f"routed {len(nets)} enables: main tracks {TRACK0/U:.2f}-{max(track.values())/U:.2f} um, "
+          f"channel 2 {TRACK2_0/U:.2f}-{max(track2.values())/U:.2f} um")
 
 
 def schematic_top():
     """Flatten sim/cells/top.spice to PDK devices and std-cell instances for LVS."""
     import re
-    files = ("devices.spice", "tg.spice", "dlite_core.spice", "sf.spice", "devs.spice", "ro.spice", "top.spice")
+    files = ("devices.spice", "tg.spice", "dlite_core.spice", "sf.spice", "devs.spice", "cim.spice", "ro.spice", "top.spice")
     text = "\n".join((B.SIM / f).read_text() for f in files)
     lines = []
     for l in text.splitlines():
