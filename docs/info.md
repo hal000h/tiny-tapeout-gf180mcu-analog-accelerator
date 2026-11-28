@@ -11,7 +11,7 @@ Two analog pins are used: **FORCE** (`ua[0]`, driven by the instrument) and **SE
 | 2 | Test transistors | `SEL` (`ui[4:3]`) picks a diode-connected device, Kelvin-connected: FORCE carries the current, SENSE measures the voltage |
 | 3 | Charge sharing | `SEL` picks one of four sample/share cells; `SAMPLE` and `SHARE` (`ui[5]`, `ui[6]`) drive its switches |
 | 4 | Dot product | Four capacitor units charged from FORCE where X[i] AND W[i], then shared; read via a follower on SENSE |
-| 5 | Idle | As MODE 0 |
+| 5 | Test devices, second set | Slot = {`uio[1]`, `SEL`} picks one of six devices, Kelvin-connected like MODE 2 |
 | 6 (`uio[1]` = 0) | Retention cells | `SEL` picks one of four hold cells; SAMPLE drives its switch, and its own follower drives SENSE |
 | 7 | Idle | As MODE 0 |
 
@@ -45,6 +45,15 @@ There is no reset transistor. C1 and C2 are reset by driving FORCE to 0 V with S
 | 1 | NMOS | 10 / 1 µm |
 | 2 | PMOS | 1 / 0.28 µm |
 | 3 | PMOS | 10 / 1 µm |
+
+**Second set of test devices (MODE 5).** Selected by slot = {`uio[1]`, `SEL[1]`, `SEL[0]`}, with the same Kelvin force/sense switches as MODE 2:
+
+| Slot | Device | Use |
+|---|---|---|
+| 0, 1 | Matched NMOS pair, 2/1 µm | Mismatch |
+| 2, 3 | Matched PMOS pair, 2/1 µm | Mismatch |
+| 4 | Vertical PNP (10 × 10 µm emitter); emitter = node, base and collector to ground | V_EB is an on-die thermometer |
+| 5 | P+ poly resistor, 1 × 20 µm, node to ground | Sheet resistance |
 
 **Ring oscillator.** It is built from 31 inversions of standard cells and enabled by `uio[0]`. A ripple divider outputs it divided by 256 on `uo[0]` and by 16384 on `uo[1]`. `rst_n` resets the divider.
 
@@ -93,6 +102,11 @@ Post-layout simulation, FORCE = 1 V, across corners and −40 to 85 °C:
 - step 243.6–244.9 mV per unit of S;
 - non-linearity under 0.7 mV;
 - constant offset of +16 to +20 mV (from coupling onto the shared node; S = 0 measures it).
+
+**Second set of test devices (MODE 5).** Use the same method as MODE 2 (series resistor, 10× probes, subtract the probe currents). Simulated:
+- **Matched pairs:** compare V_GS at equal current; on silicon the difference is the mismatch.
+- **PNP:** V_EB at 10 µA is 0.809, 0.689 and 0.582 V at −40, 27 and 85 °C, about −1.9 mV/°C.
+- **Resistor:** about 7.5 kΩ typical; the resistor corners give about 6.0 kΩ (ff). Divide by the 20 squares for sheet resistance; the contacts add a little.
 
 **Retention cells (MODE 6).** Set `uio[1]` = 0, choose `SEL`, and use the 330 kΩ pull-up on SENSE.
 1. **Sample:** FORCE = V_in (keep it below about 2.4 V), SAMPLE = 1, then SAMPLE = 0.

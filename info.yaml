@@ -46,7 +46,7 @@ pinout:
 
   # Bidirectional pins
   uio[0]: "RO_EN (input)"
-  uio[1]: "X[1]; MODE 6: 0 = retention cells (input)"
+  uio[1]: "X[1]; MODE 5: slot bit 2; MODE 6: 0 = retention (input)"
   uio[2]: "X[2] (input)"
   uio[3]: "X[3] (input)"
   uio[4]: "W[0] (input)"
