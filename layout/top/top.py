@@ -35,6 +35,7 @@ MACRO_Y = um(325.36 - 29.6)
 VDPWR_X, VGND_X = um(3.84), um(203.84)
 Y_VDD, Y_FORCE, Y_SENSE = um(272.0), um(272.8), um(273.6)
 TRACK0, TRACK_PITCH = um(274.4), um(0.68)
+JUMP = um(1.2)            # metal4 antenna jumper length at each enable drop
 UA0_X, UA1_X = um(327.32), um(283.64)
 
 # block, left edge (um); placed left to right with their tops at ROW_TOP
@@ -180,7 +181,13 @@ def route_enables(c, blk):
     for n, xp, xt, yt, layer in nets:
         y = track[n]
         c.wire("metal2", xp, y_pin, xp, y); c.via("via2", xp, y)
-        c.wire("metal3", xp, y, xt, y)
+        # metal4 jumper next to the drop (antenna): the long metal3 track stops JUMP short of
+        # the drop and hops over on metal4, so while metal3 is etched the gate sees only its
+        # short local stub (the macro reaches some drivers only through metal4)
+        jx = xt - JUMP if xp < xt else xt + JUMP
+        assert all(abs(jx - sx) > um(2) and abs(xt - sx) > um(2) for sx in (VDPWR_X, VGND_X)), f"{n}: jumper on a power stripe"
+        c.wire("metal3", xp, y, jx, y)
+        c.via("via3", jx, y); c.wire("metal4", jx, y, xt, y); c.via("via3", xt, y)
         c.via("via2", xt, y)
         c.wire("metal2", xt, y, xt, yt)
         if layer == "metal3":

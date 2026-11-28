@@ -249,12 +249,12 @@ def sf(name):
     gv = [gate_via(c, g, sd[0], +1) for g in p["gate"]]
     c.wire("metal2", gv[0][0], gv[0][1], gv[-1][0], gv[-1][1])
     # body taps left of the first source column, joined to it on metal1; well extended over them
-    xt = sd[0][0] - TAP_H - 120
+    xt = sd[0][0] - TAP_H - 200
     for dy in (-200, 0, 200):
         c.tap("nsub", xt, yc + dy)
     c.wire("metal1", xt, yc - 200, xt, yc + 200, M1HW)
     c.wire("metal1", xt, yc, ctr(sd[0])[0], yc, M1HW)
-    c.rect("nwell", xt - TAP_H - 80, pb[1], pb[2], pb[3])
+    c.rect("nwell", xt - TAP_H - 150, pb[1], pb[2], pb[3])   # 0.75 um past the taps (see dut: NP.1)
     # NMOS switch below: drain (col 0) up to the PMOS drain strap, source (col 1) down to vss
     ny = pb[1] - 200 - (max(b[3] for b in dv.terminals("n_2_028")["sd"]) + 13)
     n = c.use("n_2_028", ctr(drn[0])[0] - ctr(dv.terminals("n_2_028")["sd"][0])[0], ny, "MN")
@@ -345,9 +345,12 @@ def dut(name, dev, kind):
         c.wire("metal1", xso, yso, xso, y_top, M1HW)       # source up to vdd
         c.wire("metal1", xj, y_vdd_l, xj, y_top, M1HW)
         c.wire("metal1", xj, y_top, xso, y_top, M1HW)
-        c.tap("nsub", xso + 220, yso)                      # well tap, joined to the source
-        c.wire("metal1", xso, yso, xso + 220, yso, M1HW)
-        c.rect("nwell", d["bbox"][0] - 80, d["bbox"][1] - 80, xso + 220 + TAP_H + 80, d["bbox"][3] + 80)
+        xtap = xso + 300                                   # well tap, joined to the source
+        c.tap("nsub", xtap, yso)
+        c.wire("metal1", xso, yso, xtap, yso, M1HW)
+        # well edge 0.75 um past the tap: within 0.43 um, Magic's GDS output gives only part of
+        # the tap the wider "short tap" implant, leaving n+ slivers under 0.4 um (NP.1)
+        c.rect("nwell", d["bbox"][0] - 80, d["bbox"][1] - 80, xtap + TAP_H + 150, d["bbox"][3] + 80)
     # en / en_b: both pairs of leads end at the switches' tops; join them on metal3 above
     # the cell, en first and en_b 1 um higher (metal3 crosses the other pair's metal2 leads)
     y_en = max(pl["en"][2], ps["en"][2]) + 120
