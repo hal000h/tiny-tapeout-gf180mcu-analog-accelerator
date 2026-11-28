@@ -716,6 +716,96 @@ def cim4(name):
     return c.save()
 
 
+def mma8(name):
+    """MOM mismatch array: eight units u_k, each shared with node y through its own switch
+    H_k above it, and a reference unit on y under the single sample switch S (vin -> y);
+    a PMOS follower on y, right of the reference.
+
+    Every column (unit, switch, metal3 riser from the switch's a side down into the unit's
+    top bus) is drawn identically, so the units see the same wiring parasitics. A dummy unit
+    (signal plate to vss, no switch) sits left of u_0 and another between u_7 and the
+    reference, so every u_k has unit neighbours on both sides (without them, post-layout,
+    u_0 and u_7 were off by +150 / -290 ppm of the share ratio). Metal3 in the switch row:
+    u_k at y_c (H_k.a, then down), y bus at y_y (every H_k.b and S.b), vin at y_v (S.a).
+    Ports: vin, sense, sa, sa_b, h0, h0_b .. h7, h7_b, en, vdd, vss.
+    """
+    c = Cell(name)
+    bts = cell_bbox("tg_s")
+    psf0 = ports("sf"); bsf0 = cell_bbox("sf")
+    bu = cell_bbox("mom_u")
+    UGAP, TGAP = 200, 300
+    upitch = bu[2] - bu[0] + UGAP
+    y_c, y_y, y_v = 170, 330, 490          # via2 heights on the TG lines (as in cim4)
+    N = 8
+    COLS = ["D"] + list(range(N)) + ["D", "R"]   # dummy, u_0 .. u_7, dummy, reference
+    SW, col_x = [], []                      # H_0 .. H_7, then S over the reference unit
+    for j, kind in enumerate(COLS):
+        col_x.append(j * upitch)
+        if kind != "D":
+            hx = j * upitch + 400 + (bts[2] - bts[0]) + TGAP - bts[0]
+            SW.append(c.sub("tg_s", hx, 0, f"XH{kind}" if kind != "R" else "XS"))
+    y_vss = SW[0][0]["vss"][2]
+    ysf = y_vss - psf0["vss"][2]
+    y_cap_top = min(SW[0][1][1], bsf0[1] + ysf) - 400
+    units, sw = [], iter(SW)
+    xc_off = 400 + (bts[2] - bts[0]) + TGAP - TGAP // 2   # riser x from the column's left edge
+    for j, kind in enumerate(COLS):
+        u, ub = c.sub("mom_u", col_x[j] - bu[0], y_cap_top - bu[3],
+                      {"D": f"XD{j}", "R": "XUR"}.get(kind, f"XU{kind}"))
+        units.append(ub)
+        xc = col_x[j] + xc_off
+        if kind == "D":
+            # dummy: signal plate up to the vss rail
+            c.wire("metal3", xc, y_vss, xc, ub[3] - 60)
+            c.via("via2", xc, y_vss); c.via("via1", xc, y_vss)
+            continue
+        h, bh = next(sw)
+        # unit node: switch a side (b side for the reference: y) on metal3, down into the unit
+        side = "a" if kind != "R" else "b"
+        c.via("via2", h[side][1], y_c)
+        c.wire("metal3", xc, y_c, h[side][1], y_c)
+        c.wire("metal3", xc, y_c, xc, ub[3] - 60)
+        c.via("via2", h["b"][1], y_y)
+    S, bS = SW[-1]
+    c.via("via2", S["a"][1], y_v)
+    # follower right of the reference unit
+    xsf = max(units[-1][2], bS[2]) + 600 - bsf0[0]
+    sf_, bsf = c.sub("sf", xsf, ysf, "XSF")
+    x_y = bsf[0] - 240
+    _, xin, yin = sf_["in"]
+    # the y bus starts one column left of H_0 (over the dummy) so u_0's lead runs beside it
+    # just as every other unit's does
+    c.wire("metal3", SW[0][0]["b"][1] - upitch, y_y, x_y, y_y)
+    c.wire("metal3", x_y, y_y, x_y, yin)
+    c.via("via2", xin, yin)
+    c.wire("metal3", x_y, yin, xin, yin)
+    # supplies: TG rails joined; vss rail on to the follower; vss plates bridged on metal4
+    # and brought up the left side
+    x0 = units[0][0] + xc_off - 300
+    c.wire("metal1", x0, y_vss, bsf[2], y_vss, M1HW)
+    y_vdd = SW[0][0]["vdd"][2]
+    c.wire("metal1", SW[0][0]["vdd"][1], y_vdd, S["vdd"][1] + 100, y_vdd, M1HW)
+    y_b = units[0][1] + 60
+    x_vs = min(units[0][0], x0) - 300
+    c.wire("metal4", x_vs, y_b, units[-1][2] - 100, y_b)
+    c.wire("metal4", x_vs, y_b, x_vs, y_vss)
+    for v in ("via3", "via2", "via1"):
+        c.via(v, x_vs, y_vss)
+    c.wire("metal1", x_vs, y_vss, x0, y_vss, M1HW)
+    # ports
+    c.port("vin", "metal3", S["a"][1], y_v)
+    c.port("sense", "metal3", sf_["out"][1], sf_["out"][2])
+    c.port("sa", "metal2", S["en"][1], S["en"][2])
+    c.port("sa_b", "metal2", S["en_b"][1], S["en_b"][2])
+    for i, (h, _) in enumerate(SW[:N]):
+        c.port(f"h{i}", "metal2", h["en"][1], h["en"][2])
+        c.port(f"h{i}_b", "metal2", h["en_b"][1], h["en_b"][2])
+    c.port("en", "metal2", sf_["en"][1], sf_["en"][2])
+    c.port("vdd", "metal1", SW[0][0]["vdd"][1], y_vdd, "power")
+    c.port("vss", "metal1", x_vs + 200, y_vss, "ground")
+    return c.save()
+
+
 def ret4(name):
     """Retention variants: four columns, each a sample switch (min-L TG, long-L TG, two
     stacked TGs, NMOS-only) from vin to a hold node h_k on one MOM unit, read by its own
@@ -836,6 +926,7 @@ CELLDEFS = {
                                loopback=False), "devarray2", {}),
     "cim4": (lambda: cim4("cim4"), "cim4", {}),
     "ret4": (lambda: ret4("ret4"), "ret4", {}),
+    "mma8": (lambda: mma8("mma8"), "mma8", {}),
     "dl0": (lambda: dlite("dl0", 1, 1), "dlite_sf", {}),
     "dl1": (lambda: dlite("dl1", 2, 1), "dlite_sf", {}),
     "dl2": (lambda: dlite("dl2", 1, 2), "dlite_sf", {}),
