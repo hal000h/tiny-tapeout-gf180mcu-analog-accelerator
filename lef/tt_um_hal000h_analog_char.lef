@@ -35,6 +35,7 @@ MACRO tt_um_hal000h_analog_char
   PIN ua[0]
     DIRECTION INOUT ;
     USE SIGNAL ;
+    ANTENNAGATEAREA 2.000000 ;
     ANTENNADIFFAREA 129.287094 ;
     PORT
       LAYER Metal4 ;
@@ -44,6 +45,7 @@ MACRO tt_um_hal000h_analog_char
   PIN ua[1]
     DIRECTION INOUT ;
     USE SIGNAL ;
+    ANTENNAGATEAREA 2.000000 ;
     ANTENNADIFFAREA 92.288200 ;
     PORT
       LAYER Metal4 ;
@@ -101,7 +103,7 @@ MACRO tt_um_hal000h_analog_char
   PIN ui_in[0]
     DIRECTION INPUT ;
     USE SIGNAL ;
-    ANTENNAGATEAREA 6.446500 ;
+    ANTENNAGATEAREA 6.942000 ;
     PORT
       LAYER Metal4 ;
         RECT 316.530 324.360 316.830 325.360 ;
@@ -110,7 +112,7 @@ MACRO tt_um_hal000h_analog_char
   PIN ui_in[1]
     DIRECTION INPUT ;
     USE SIGNAL ;
-    ANTENNAGATEAREA 5.840000 ;
+    ANTENNAGATEAREA 6.335500 ;
     PORT
       LAYER Metal4 ;
         RECT 309.250 324.360 309.550 325.360 ;
@@ -119,7 +121,7 @@ MACRO tt_um_hal000h_analog_char
   PIN ui_in[2]
     DIRECTION INPUT ;
     USE SIGNAL ;
-    ANTENNAGATEAREA 4.186000 ;
+    ANTENNAGATEAREA 4.681500 ;
     PORT
       LAYER Metal4 ;
         RECT 301.970 324.360 302.270 325.360 ;
@@ -146,7 +148,7 @@ MACRO tt_um_hal000h_analog_char
   PIN ui_in[5]
     DIRECTION INPUT ;
     USE SIGNAL ;
-    ANTENNAGATEAREA 5.709000 ;
+    ANTENNAGATEAREA 6.228000 ;
     PORT
       LAYER Metal4 ;
         RECT 280.130 324.360 280.430 325.360 ;
@@ -407,7 +409,7 @@ MACRO tt_um_hal000h_analog_char
   PIN uo_out[2]
     DIRECTION OUTPUT ;
     USE SIGNAL ;
-    ANTENNADIFFAREA 0.360800 ;
+    ANTENNADIFFAREA 1.182800 ;
     PORT
       LAYER Metal4 ;
         RECT 185.490 324.360 185.790 325.360 ;
@@ -494,13 +496,13 @@ MACRO tt_um_hal000h_analog_char
       LAYER Pwell ;
         RECT 0.130 291.410 346.510 293.600 ;
       LAYER Nwell ;
-        RECT 0.130 41.115 346.510 291.410 ;
+        RECT 0.130 27.055 346.510 291.410 ;
       LAYER Metal1 ;
-        RECT 0.560 39.315 346.080 325.010 ;
+        RECT 0.560 25.255 346.080 325.010 ;
       LAYER Metal2 ;
-        RECT 2.920 39.615 343.030 325.070 ;
+        RECT 2.920 25.555 343.030 325.070 ;
       LAYER Metal3 ;
-        RECT 2.840 39.615 343.030 325.020 ;
+        RECT 2.840 25.555 343.030 325.020 ;
       LAYER Metal4 ;
         RECT 2.440 324.060 32.310 325.360 ;
         RECT 33.210 324.060 39.590 325.360 ;

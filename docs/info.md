@@ -6,7 +6,7 @@ Two analog pins are used: **FORCE** (`ua[0]`, driven by the instrument) and **SE
 
 | MODE | Experiment | What it connects |
 |---|---|---|
-| 0 | Idle | All analog switches open (leakage baseline for the pads) |
+| 0 | Idle | All analog switches open (leakage baseline for the pads; the comparator's input gates stay on them) |
 | 1 | Pad loopback | FORCE to SENSE through one large transmission gate |
 | 2 | Test transistors | `SEL` (`ui[4:3]`) picks a diode-connected device, Kelvin-connected: FORCE carries the current, SENSE measures the voltage |
 | 3 | Charge sharing | With `uio[1]` = 0, `SEL` picks one of four sample/share cells; `SAMPLE` and `SHARE` (`ui[5]`, `ui[6]`) drive its switches. With `uio[1]` = 1 and `SEL` = 0: the MOS-capacitor cell |
@@ -14,7 +14,7 @@ Two analog pins are used: **FORCE** (`ua[0]`, driven by the instrument) and **SE
 | 5 | Test devices, second set | Slot = {`uio[1]`, `SEL`} picks one of six devices, Kelvin-connected like MODE 2 |
 | 6 (`uio[1]` = 0) | Retention cells | `SEL` picks one of four hold cells; SAMPLE drives its switch, and its own follower drives SENSE |
 | 6 (`uio[1]` = 1) | Capacitor mismatch | Unit = {`uio[2]`, `SEL`} picks one of eight capacitor units to share with a reference unit; read via a follower on SENSE |
-| 7 | Idle | As MODE 0 |
+| 7 | Comparator | A StrongARM latched comparator with FORCE as its + input and SENSE as its − input. SAMPLE clocks it; each decision is held on `uo[2]` |
 
 **Charge-sharing cells (MODE 3).** Each cell has a sample switch (FORCE to C1), a share switch (C1 to C2), and a PMOS source follower that buffers C2 onto SENSE. The follower's body is tied to its source, and it needs an external pull-up on SENSE. C1 and C2 are metal-oxide-metal (MOM) finger capacitors on Metal1–Metal4, built from identical ~238 fF unit cells, so each ratio is set by unit count:
 
@@ -59,6 +59,8 @@ There is no reset transistor. C1 and C2 are reset by driving FORCE to 0 V with S
 | 2, 3 | Matched PMOS pair, 2/1 µm | Mismatch |
 | 4 | Vertical PNP (10 × 10 µm emitter); emitter = node, base and collector to ground | V_EB is an on-die thermometer |
 | 5 | P+ poly resistor, 1 × 20 µm, node to ground | Sheet resistance |
+
+**Comparator (MODE 7).** A StrongARM latched comparator: NMOS input pair (4/0.5 µm) with its gates directly on FORCE (+) and SENSE (−), a cross-coupled latch, and reset transistors. SAMPLE clocks it, but only in MODE 7, so it never clocks or kicks back onto the pads in other modes. A latch in the digital block holds each decision on `uo[2]`: 1 means FORCE > SENSE. The inputs work from about 1 V to VDD. The layout is mirror-symmetric, and the two cross-coupled outputs swap tracks at the centre, so both sides see the same wiring.
 
 **Ring oscillators.** Two oscillators, each with 31 inversions (a NAND2 enable stage and 30 inverters), and RO_EN (`uio[0]`) enables one of them. With `ui[7]` = 0, the standard-cell oscillator runs; a ripple divider outputs it divided by 256 on `uo[0]` and by 16384 on `uo[1]`. With `ui[7]` = 1, an oscillator drawn from custom 3.3 V transistors (NMOS 1/0.28 µm, PMOS 2/0.28 µm) runs instead, divided by 256 on `uo[3]`. Comparing the two separates the transistors from the standard cells' layout. Only one runs at a time, so they can't pull each other through the supply. `rst_n` resets the dividers.
 
@@ -132,6 +134,14 @@ Post-layout simulation across corners and −40 to 85 °C:
 | V(C2) / V_in | 0.53–0.56 | 0.49–0.65 | 0.64–0.69 | 0.61–0.66 | 0.57–0.61 | 0.55–0.58 |
 
 Above threshold the result follows V(C2) ≈ (V_in + V_t) / 2: only charge above threshold is shared. Keep the follower range in mind: SENSE readings above about 2.4 V on C2 are compressed.
+
+**Comparator (MODE 7).** Drive both pins from voltage sources; SENSE is an input here, not a measurement, so use no pull-up. Hold SENSE at a reference V_ref. Toggle SAMPLE (each rising edge makes one decision; up to tens of MHz) and read `uo[2]`. Sweep FORCE slowly around V_ref:
+- **Offset:** the FORCE − V_ref at which `uo[2]` is 1 half the time.
+- **Noise:** the width of the region where `uo[2]` is sometimes 1 and sometimes 0.
+
+Repeat at several V_ref (common modes) and temperatures.
+
+Simulated post-layout across corners and −40 to 85 °C. The layout's own systematic offset is under 0.25 mV at 1 V common mode, 0.25–0.5 mV at 1.65 V and 0.5–1 mV at 2.5 V. Expect a random offset of a few mV from device mismatch, which simulation doesn't include. Every ±5 mV decision is correct. Clock-to-output delay is 0.4–6.6 ns (slowest at 1 V common mode). Kickback onto a 550 Ω / 5 pF pad is 0.8–3 mV.
 
 **Retention cells (MODE 6).** Set `uio[1]` = 0, choose `SEL`, and use the 330 kΩ pull-up on SENSE.
 1. **Sample:** FORCE = V_in (keep it below about 2.4 V), SAMPLE = 1, then SAMPLE = 0.

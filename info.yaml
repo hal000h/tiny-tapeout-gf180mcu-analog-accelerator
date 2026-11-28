@@ -30,14 +30,14 @@ pinout:
   ui[2]: "MODE[2]"
   ui[3]: "SEL[0]"
   ui[4]: "SEL[1]"
-  ui[5]: "SAMPLE"
+  ui[5]: "SAMPLE; MODE 7: comparator clock"
   ui[6]: "SHARE"
   ui[7]: "X[0]; RO select: 0 = std-cell RO, 1 = custom RO"
 
   # Outputs
   uo[0]: "RO / 256"
   uo[1]: "RO / 16384"
-  uo[2]: ""
+  uo[2]: "Comparator out: 1 = FORCE > SENSE (MODE 7)"
   uo[3]: "Custom RO / 256"
   uo[4]: ""
   uo[5]: ""
