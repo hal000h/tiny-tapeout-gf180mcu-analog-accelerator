@@ -1,9 +1,9 @@
 # Tiny Tapeout project information
 project:
-  title:        ""      # Project title
-  author:       ""      # Your name
+  title:        "GF180 analog characterisation: switched-capacitor charge sharing"      # Project title
+  author:       "hal000h"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  ""      # One line description of what your project does
+  description:  "Sample/share MOM capacitor cells with source-follower readout, Kelvin test transistors, pad loopback and a ring oscillator"      # One line description of what your project does
   language:     "Analog" # other examples include Verilog, Amaranth, VHDL, etc
   clock_hz:     0       # Clock frequency in Hz (or 0 if not applicable)
 
@@ -25,18 +25,18 @@ project:
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: ""
-  ui[1]: ""
-  ui[2]: ""
-  ui[3]: ""
-  ui[4]: ""
-  ui[5]: ""
-  ui[6]: ""
+  ui[0]: "MODE[0]"
+  ui[1]: "MODE[1]"
+  ui[2]: "MODE[2]"
+  ui[3]: "SEL[0]"
+  ui[4]: "SEL[1]"
+  ui[5]: "SAMPLE"
+  ui[6]: "SHARE"
   ui[7]: ""
 
   # Outputs
-  uo[0]: ""
-  uo[1]: ""
+  uo[0]: "RO / 256"
+  uo[1]: "RO / 16384"
   uo[2]: ""
   uo[3]: ""
   uo[4]: ""
@@ -45,7 +45,7 @@ pinout:
   uo[7]: ""
 
   # Bidirectional pins
-  uio[0]: ""
+  uio[0]: "RO_EN (input)"
   uio[1]: ""
   uio[2]: ""
   uio[3]: ""
@@ -55,8 +55,8 @@ pinout:
   uio[7]: ""
 
   # Analog pins - make sure to also set "analog_pins" above, else the pins won't be connected
-  ua[0]: ""
-  ua[1]: ""
+  ua[0]: "FORCE (analog in)"
+  ua[1]: "SENSE (analog out)"
   ua[2]: ""
   ua[3]: ""
   ua[4]: ""
