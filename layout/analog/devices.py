@@ -32,6 +32,9 @@ DEVICES = {
     "p_2_028i":  ("pfet_03v3", "w 2.0 l 0.28 nf 1 guard 0 diffcov 70 topc 0 botc 1"),  # custom RO inverter PMOS (gate contact down)
     "n_2_028i":  ("nfet_03v3", "w 2.0 l 0.28 nf 1 guard 0 diffcov 70 topc 1 botc 0"),  # custom RO buffer NMOS
     "p_4_028i":  ("pfet_03v3", "w 4.0 l 0.28 nf 1 guard 0 diffcov 70 topc 0 botc 1"),  # custom RO buffer PMOS
+    "n_4_05s":   ("nfet_03v3", "w 4.0 l 0.5 nf 1 guard 0 diffcov 70 topc 1 botc 0"),   # comparator input pair
+    "n_4_028s":  ("nfet_03v3", "w 4.0 l 0.28 nf 1 guard 0 diffcov 70 topc 1 botc 0"),  # comparator tail
+    "p_1_028i":  ("pfet_03v3", "w 1.0 l 0.28 nf 1 guard 0 diffcov 70 topc 0 botc 1"),  # comparator reset PMOS
     "p_16_05":   ("pfet_03v3", "w 4.0 l 0.5 nf 4 guard 0 diffcov 70 botc 0"),      # follower PMOS (4 x 4 = 16 um)
     "n_2_028":   ("nfet_03v3", "w 2.0 l 0.28 nf 1 guard 0 diffcov 70 topc 0"),     # follower drain switch
 }

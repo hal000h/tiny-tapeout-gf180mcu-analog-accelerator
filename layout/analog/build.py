@@ -534,6 +534,143 @@ def moscap(name, dev):
     return c.save()
 
 
+def sa(name):
+    """StrongARM comparator (sim sa_comp) as a mirror-symmetric two-row channel cell.
+
+    NMOS row on the vss tap rail (gate contacts up), PMOS row under the vdd tap rail (gate
+    contacts down), one metal3 track per net in the channel between them. The left half
+    is mirrored about x = 0 for the right half, with nets renamed (dn <-> dp, outn <->
+    outp, inp <-> inn, qn <-> qp) and gate jogs pointing outward; the tail is two 2 um
+    halves with their drains facing the centre. Pairs share one track (left segment /
+    right segment). The cross-coupled outputs use two adjacent tracks between vss shields,
+    with clk below the lower shield, so the tail's clk stubs stop short of the crossover: track A holds each output's own side (outn left, outp right),
+    track B its gate side (outp left, outn right), and the two swap at the centre between
+    A and B only, outn on a metal4 jumper and outp on a metal2 one, so every stub of either
+    output crosses the same tracks. clk runs the full, symmetric width. (A
+    translated first version with outn and outp on separate full-width tracks had a
+    systematic offset of 5-10 mV post-layout; with clk between the output tracks, 0.04 fF
+    more clk coupling on the metal2 jumper's net still gave 1-2 mV.) Every terminal not on a rail reaches
+    its track on its own metal2 stub; PMOS columns keep their stubs 0.7 um from every NMOS
+    stub. (A translated, unmirrored first version had 1 fF more on outp than outn and an
+    offset beyond 5 mV post-layout.)
+    Ports: inp, inn (metal3, on their tracks), clk, qp, qn (metal3, track ends outside the
+    rows), vdd, vss.
+    """
+    c = Cell(name)
+    JOG, SEP = 240, 140      # SEP: two 0.38 um via pads on one track still 0.32 um apart
+    MIR = {"dn": "dp", "dp": "dn", "outn": "outp", "outp": "outn", "inp": "inn", "inn": "inp",
+           "qn": "qp", "qp": "qn"}
+    mir = lambda n: MIR.get(n, n)
+    # left half: (instance, device, x, left S/D net, right S/D net, gate net); right S/D faces x = 0
+    NL = [("TL", "n_2_028i", -250, "vss", "tail", "clk"), ("IP", "n_4_05s", -750, "dn", "tail", "inp"),
+          ("LN1", "n_2_028i", -1250, "outn", "dn", "outp"), ("BNn", "n_2_028i", -1750, "qn", "vss", "outn")]
+    PL = [("LP1", "p_2_028i", "vdd", "outn", "outp"), ("R1", "p_1_028i", "vdd", "outn", "clk"),
+          ("R3", "p_1_028i", "vdd", "dn", "clk"), ("BNp", "p_4_028i", "vdd", "qn", "outn")]
+    # track rows, bottom to top; split nets share a row
+    ROWS = [("tail",), ("inp", "inn"), ("dn", "dp"), ("clk",), ("sh1",), ("A",), ("B",), ("sh2",), ("qn", "qp")]
+    CX = 100                                     # half-width of the outn / outp crossover
+    nbot = TAP_H + 200
+    stubs = []                                   # (net, x, y_terminal)
+    devs = []
+
+    def place(inst, dev, x, ln, rn, gn, side, y0):
+        """Device at x; side -1 = left half (gate jog left), +1 = right half (jog right)."""
+        d = c.use(dev, x, y0, "X" + inst)
+        devs.append(d)
+        for net, sd in ((ln, d["sd"][0]), (rn, d["sd"][1])):
+            xs, ys = ctr(sd)
+            if net in ("vss", "vdd"):
+                stubs.append(("_" + net, xs, ys))
+            else:
+                c.via("via1", xs, ys); stubs.append((net, xs, ys))
+        gx, gy = ctr(d["gate"][0])
+        xj = gx + side * JOG
+        c.wire("metal1", min(gx, xj), gy, max(gx, xj), gy, M1HW); c.via("via1", xj, gy)
+        stubs.append((gn, xj, gy))
+        return d
+
+    # NMOS row, both halves
+    nmos = []
+    for inst, dev, x, ln, rn, gn in NL:
+        y0 = nbot - dv.terminals(dev)["bbox"][1]
+        nmos.append(place(inst + "l", dev, x, ln, rn, gn, -1, y0))
+        nmos.append(place(inst + "r", dev, -x, mir(rn), mir(ln), mir(gn), +1, y0))
+    n_top = max(max(ctr(d["gate"][0])[1] for d in nmos), max(d["bbox"][3] for d in nmos))
+    y_tr0 = n_top + 200
+    track = {}
+    for k, row in enumerate(ROWS):
+        for n in row:
+            track[n] = y_tr0 + k * 136
+
+    def trk(n, x):
+        """Track row of net n at x: the outputs take A on their own side, B on the other."""
+        if n in ("outn", "outp"):
+            return "A" if (n == "outn") == (x < 0) else "B"
+        return n
+    y_pbot = y_tr0 + len(ROWS) * 136 + 60
+    nst = [x for n, x, _ in stubs if not n.startswith("_")]
+    # PMOS row: left half placed outward from the centre, then mirrored
+    pmos, x = [], -250 + 500
+    for inst, dev, ln, rn, gn in PL:
+        x -= 500
+        while True:
+            cand = (x + 80, x - JOG, -x - 80, -x + JOG)     # its stubs and its mirror's
+            if (all(abs(cx - nx) >= SEP for cx in cand for nx in nst)
+                    and all(abs(cx) >= CX + SEP for cx in cand)):  # clear of the crossover
+                break
+            x -= 10
+        y0 = y_pbot - dv.terminals(dev)["bbox"][1]
+        pmos.append(place(inst + "l", dev, x, ln, rn, gn, -1, y0))
+        pmos.append(place(inst + "r", dev, -x, mir(rn), mir(ln), mir(gn), +1, y0))
+    p_top = max(d["bbox"][3] for d in pmos)
+    y_vdd = p_top + 200 + TAP_H
+    # rails: sources straight to their rail on metal1
+    for n, xs, ys in stubs:
+        if n == "_vss":
+            c.wire("metal1", xs, ys, xs, 0, M1HW)
+        elif n == "_vdd":
+            c.wire("metal1", xs, ys, xs, y_vdd, M1HW)
+    sig = [(n, xs, ys) for n, xs, ys in stubs if not n.startswith("_")]
+    span = {}
+    for n, xs, ys in sig:
+        key = (n, trk(n, xs))
+        y = track[key[1]]
+        c.wire("metal2", xs, ys, xs, y); c.via("via2", xs, y)
+        lo, hi = span.get(key, (xs, xs)); span[key] = (min(lo, xs), max(hi, xs))
+    # output segments reach the crossover; outn swaps A -> B on metal4, outp on metal2
+    for key, xe in ((("outn", "A"), -CX), (("outn", "B"), CX), (("outp", "A"), CX), (("outp", "B"), -CX)):
+        lo, hi = span[key]; span[key] = (min(lo, xe), max(hi, xe))
+    yA, yB = track["A"], track["B"]
+    c.via("via3", -CX, yA); c.wire("metal4", -CX, yA, -CX, yB); c.wire("metal4", -CX, yB, CX, yB); c.via("via3", CX, yB)
+    c.via("via2", CX, yA); c.wire("metal2", CX, yA, CX, yB); c.wire("metal2", CX, yB, -CX, yB); c.via("via2", -CX, yB)
+    xm = max(max(abs(d["bbox"][0]), abs(d["bbox"][2])) for d in nmos + pmos)
+    X_SH, X_Q, X_CLK = xm + 300, xm + 600, xm + 900
+    # shields: full width, tied down to the vss tap rail at both ends
+    for sh in ("sh1", "sh2"):
+        c.wire("metal3", -X_SH, track[sh], X_SH, track[sh])
+        for xe in (-X_SH, X_SH):
+            c.via("via2", xe, track[sh]); c.wire("metal2", xe, 0, xe, track[sh]); c.via("via1", xe, 0)
+    ext = {"qn": -X_Q, "qp": X_Q, "clk": X_CLK}
+    for (n, row), (lo, hi) in span.items():
+        if n in ext:
+            lo, hi = min(lo, ext[n]), max(hi, ext[n])
+        if n == "clk":                           # symmetric: as far left as the port is right
+            lo, hi = -X_CLK, X_CLK
+        c.wire("metal3", lo, track[row], hi, track[row])
+    x0, x1 = -X_CLK - 200, X_CLK + 200
+    c.tap_row("psub", x0, x1, 0)
+    c.tap_row("nsub", x0, x1, y_vdd)
+    c.rect("nwell", x0 - TAP_H - 150, y_pbot - 20, x1 + TAP_H + 150, y_vdd + TAP_H + 150)
+    gate_x = {n: xs for n, xs, ys in sig if n in ("inp", "inn")}
+    c.port("inp", "metal3", gate_x["inp"], track["inp"])
+    c.port("inn", "metal3", gate_x["inn"], track["inn"])
+    for n, xp in ext.items():
+        c.port(n, "metal3", xp, track[n])
+    c.port("vdd", "metal1", x0 + 60, y_vdd, "power")
+    c.port("vss", "metal1", x0 + 60, 0, "ground")
+    return c.save()
+
+
 def roc(name):
     """Custom-transistor ring oscillator (sim ro_c): NAND2 enable stage, 30 inverters and a
     two-inverter output buffer, one 2 um column per gate in a single row.
@@ -1029,6 +1166,7 @@ CELLDEFS = {
     "mos_c8": (lambda: moscap("mos_c8", "n_8_8c"), None, {}),
     "dl4": (lambda: dlite("dl4", 1, 1, cap="mos_c8"), "dlite_mos", {}),
     "roc": (lambda: roc("roc"), "ro_c", {}),
+    "sa": (lambda: sa("sa"), "sa_comp", {}),
     "dut_n_s": (lambda: dut("dut_n_s", "n_1_028d", "n"), "dut_n", {"w": "1u", "l": "0.28u"}),
     "dut_n_l": (lambda: dut("dut_n_l", "n_10_1", "n"), "dut_n", {"w": "10u", "l": "1u"}),
     "dut_p_s": (lambda: dut("dut_p_s", "p_1_028", "p"), "dut_p", {"w": "1u", "l": "0.28u"}),
