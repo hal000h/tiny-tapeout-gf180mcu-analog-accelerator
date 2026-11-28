@@ -534,6 +534,71 @@ def moscap(name, dev):
     return c.save()
 
 
+def roc(name):
+    """Custom-transistor ring oscillator (sim ro_c): NAND2 enable stage, 30 inverters and a
+    two-inverter output buffer, one 2 um column per gate in a single row.
+
+    Each column: NMOS at the bottom (source down to the vss rail), PMOS at the top (source
+    up to the vdd rail); the gate contacts face each other and are joined on metal1, with a
+    metal1 jog left to the column's input via at y_mid; the drains are joined on metal2
+    (the column's output). Stage outputs run right on metal2 at y_mid to the next input; a
+    metal3 line at y_mid closes the ring (s30 back to the NAND). The NAND is two columns,
+    B (enable) then A (ring input), NMOS in series (B to vss), PMOS in parallel.
+    Ports: en (metal2, column B's input), out (metal2, buffer output), vdd, vss.
+    """
+    c = Cell(name)
+    P = 400                                     # column pitch (2 um)
+    cols = ([("B", "n_1_028i", "p_2_028i"), ("A", "n_1_028i", "p_2_028i")]
+            + [("I", "n_1_028i", "p_2_028i")] * 31 + [("I", "n_2_028i", "p_4_028i")])
+    nbot = TAP_H + 200                          # NMOS bbox bottoms, 1 um above the tap strip
+    ptop = nbot + 1900                          # PMOS bbox tops
+    y_mid = nbot + 720                          # between the tallest NMOS and PMOS gate contacts
+    y_vdd = ptop + 200 + TAP_H
+    xs = [i * P for i in range(len(cols))]
+    n_, p_ = [], []
+    for i, ((kind, nd, pd), x) in enumerate(zip(cols, xs)):
+        nb, pb = dv.terminals(nd)["bbox"], dv.terminals(pd)["bbox"]
+        n = c.use(nd, x, nbot - nb[1], f"XN{i}"); p = c.use(pd, x, ptop - pb[3], f"XP{i}")
+        n_.append(n); p_.append(p)
+        (gnx, gny), (gpx, gpy) = ctr(n["gate"][0]), ctr(p["gate"][0])
+        c.wire("metal1", x, gny, x, gpy, M1HW)            # gates joined
+        c.wire("metal1", x - 120, y_mid, x, y_mid, M1HW)  # jog to the input via
+        c.via("via1", x - 120, y_mid)
+        xs_n, ys_n = ctr(n["sd"][0]); xd_n, yd_n = ctr(n["sd"][1])
+        xs_p, ys_p = ctr(p["sd"][0]); xd_p, yd_p = ctr(p["sd"][1])
+        c.wire("metal1", xs_p, ys_p, xs_p, y_vdd, M1HW)   # PMOS source -> vdd
+        c.via("via1", xd_p, yd_p)
+        if kind != "A":
+            c.wire("metal1", xs_n, ys_n, xs_n, 0, M1HW)   # NMOS source -> vss
+        if kind != "B":
+            c.via("via1", xd_n, yd_n)
+            c.wire("metal2", xd_n, yd_n, xd_p, yd_p)      # drains joined: the output
+    # NAND: B's NMOS drain -> A's NMOS source (series node); B's PMOS drain -> A's output
+    xbd, ybd = ctr(n_[0]["sd"][1]); xas, yas = ctr(n_[1]["sd"][0])
+    c.wire("metal1", xbd, ybd, xas, ybd, M1HW)
+    xbp, ybp = ctr(p_[0]["sd"][1]); xap = ctr(p_[1]["sd"][1])[0]
+    c.wire("metal2", xbp, ybp, xap, ybp)
+    # chain: column i's output (drain column) -> column i+1's input, from A onwards
+    for i in range(1, len(cols) - 1):
+        xo = ctr(n_[i]["sd"][1])[0]
+        c.wire("metal2", xo, y_mid, xs[i + 1] - 120, y_mid)
+    # ring closure: s30 (output of the 30th inverter, column 31) back to A's input on metal3
+    x30 = ctr(n_[31]["sd"][1])[0]
+    c.via("via2", x30, y_mid); c.via("via2", xs[1] - 120, y_mid)
+    c.wire("metal3", xs[1] - 120, y_mid, x30, y_mid)
+    # rails and taps
+    x0, x1 = xs[0] - 200, xs[-1] + 200
+    c.tap_row("psub", x0, x1, 0)
+    c.tap_row("nsub", x0, x1, y_vdd)
+    c.rect("nwell", x0 - TAP_H - 150, ptop - 1108, x1 + TAP_H + 150, y_vdd + TAP_H + 150)
+    xo = ctr(p_[-1]["sd"][1])
+    c.port("en", "metal2", xs[0] - 120, y_mid)
+    c.port("out", "metal2", xo[0], xo[1])
+    c.port("vdd", "metal1", x0 + 60, y_vdd, "power")
+    c.port("vss", "metal1", x0 + 60, 0, "ground")
+    return c.save()
+
+
 def dlite(name, n1, n2, cap=None):
     """D-lite variant: sample switch TS (vin->x), share switch TH (x->y), C1 = n1 units on x,
     C2 = n2 units on y (or C1 = C2 = cell `cap`, e.g. a MOS capacitor), PMOS follower SF on
@@ -963,6 +1028,7 @@ CELLDEFS = {
     "dl3": (lambda: dlite("dl3", 1, 4), "dlite_sf", {}),
     "mos_c8": (lambda: moscap("mos_c8", "n_8_8c"), None, {}),
     "dl4": (lambda: dlite("dl4", 1, 1, cap="mos_c8"), "dlite_mos", {}),
+    "roc": (lambda: roc("roc"), "ro_c", {}),
     "dut_n_s": (lambda: dut("dut_n_s", "n_1_028d", "n"), "dut_n", {"w": "1u", "l": "0.28u"}),
     "dut_n_l": (lambda: dut("dut_n_l", "n_10_1", "n"), "dut_n", {"w": "10u", "l": "1u"}),
     "dut_p_s": (lambda: dut("dut_p_s", "p_1_028", "p"), "dut_p", {"w": "1u", "l": "0.28u"}),
