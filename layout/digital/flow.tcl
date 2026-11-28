@@ -34,8 +34,12 @@ pdngen
 
 # Pins: TT pins at the template positions; analog-side enables on the bottom edge.
 source tt_pins.tcl
+# every macro port that is not a TT pin is an analog enable, placed on the bottom edge
 set bottom {}
-foreach p {lb lb_b d0 d0_b d1 d1_b d2 d2_b d3 d3_b g0 g1 g2 g3 a0 a0_b a1 a1_b a2 a2_b a3 a3_b h0 h0_b h1 h1_b h2 h2_b h3 h3_b} { lappend bottom $p }
+foreach t [[ord::get_db_block] getBTerms] {
+  set n [$t getName]
+  if {![regexp {^(ui_in|uio_in|uo_out|uio_out|uio_oe)\[|^rst_n$} $n]} { lappend bottom $n }
+}
 set_io_pin_constraint -pin_names $bottom -region bottom:*
 place_pins -hor_layers Metal3 -ver_layers Metal2 -min_distance 2
 

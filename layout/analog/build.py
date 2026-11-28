@@ -557,6 +557,90 @@ def kblock(name):
     return c.save()
 
 
+def cim4(name):
+    """4-input dot product: four separate MOM units, each with its sample switch F_i
+    (vin -> c_i) and share switch H_i (c_i -> y) above it, and a PMOS follower on y.
+
+    Switch row on top (controls on the top edge), units below with their signal plates on
+    the top bus. Metal3 inside the switch row: c_i at y_c (F_i.b, H_i.a, then down into
+    unit i), y bus at y_y (all H_i.b, then to the follower), vin bus at y_v (all F_i.a).
+    The four share switches are driven together: their en / en_b leads are joined on
+    metal3 above the cell. Ports: vin, sense, f0..f3, f0_b..f3_b, sh, sh_b, en, vdd, vss.
+    """
+    c = Cell(name)
+    bts = cell_bbox("tg_s"); pts0 = ports("tg_s")
+    psf0 = ports("sf"); bsf0 = cell_bbox("sf")
+    bu = cell_bbox("mom_u")
+    UGAP, TGAP = 200, 300
+    upitch = bu[2] - bu[0] + UGAP
+    y_c, y_y, y_v = 170, 330, 490          # via2 heights on the TG lines, >= 0.28 um from the S/D via pads
+    F, H, units = [], [], []
+    for i in range(4):
+        ux = i * upitch
+        fx = ux + 400 - bts[0]
+        f, bf = c.sub("tg_s", fx, 0, f"XF{i}")
+        h, bh = c.sub("tg_s", bf[2] + TGAP - bts[0], 0, f"XH{i}")
+        F.append((f, bf)); H.append((h, bh))
+    y_vss = F[0][0]["vss"][2]
+    ysf = y_vss - psf0["vss"][2]
+    y_cap_top = min(F[0][1][1], bsf0[1] + ysf) - 400
+    for i in range(4):
+        (f, bf), (h, bh) = F[i], H[i]
+        u, ub = c.sub("mom_u", i * upitch - bu[0], y_cap_top - bu[3], f"XU{i}")
+        units.append(ub)
+        # c_i: F_i.b and H_i.a on metal3, then down into unit i's top (A) bus
+        c.via("via2", f["b"][1], y_c); c.via("via2", h["a"][1], y_c)
+        c.wire("metal3", f["b"][1], y_c, h["a"][1], y_c)
+        xc = (bf[2] + bh[0]) // 2
+        c.wire("metal3", xc, y_c, xc, ub[3] - 60)
+        c.via("via2", h["b"][1], y_y)
+        c.via("via2", f["a"][1], y_v)
+    # follower right of the last unit
+    xsf = max(units[-1][2], H[-1][1][2]) + 600 - bsf0[0]
+    sf_, bsf = c.sub("sf", xsf, ysf, "XSF")
+    x_y = bsf[0] - 240
+    _, xin, yin = sf_["in"]
+    c.wire("metal3", H[0][0]["b"][1], y_y, x_y, y_y)
+    c.wire("metal3", x_y, y_y, x_y, yin)
+    c.via("via2", xin, yin)
+    c.wire("metal3", x_y, yin, xin, yin)
+    c.wire("metal3", F[0][0]["a"][1], y_v, F[-1][0]["a"][1], y_v)
+    # shared share-switch controls: join the four en / en_b leads on metal3 above the cell
+    y_top = max(h["en"][2] for h, _ in H)
+    y_sh, y_shb = y_top + 120, y_top + 320
+    for k, y in (("en", y_sh), ("en_b", y_shb)):
+        xs = []
+        for h, _ in H:
+            _, xl, yl = h[k]
+            c.wire("metal2", xl, yl, xl, y); c.via("via2", xl, y); xs.append(xl)
+        c.wire("metal3", xs[0], y, xs[-1], y)
+    # supplies: TG rails joined; vss rail on to the follower; vss plates (bottom buses)
+    # bridged on metal4 and brought up the left side
+    x0 = F[0][1][0] - 300
+    c.wire("metal1", x0, y_vss, bsf[2], y_vss, M1HW)
+    y_vdd = F[0][0]["vdd"][2]
+    c.wire("metal1", F[0][0]["vdd"][1], y_vdd, H[-1][0]["vdd"][1] + 100, y_vdd, M1HW)
+    y_b = units[0][1] + 60
+    x_vs = min(units[0][0], x0) - 300
+    c.wire("metal4", x_vs, y_b, units[-1][2] - 100, y_b)
+    c.wire("metal4", x_vs, y_b, x_vs, y_vss)
+    for v in ("via3", "via2", "via1"):
+        c.via(v, x_vs, y_vss)
+    c.wire("metal1", x_vs, y_vss, x0, y_vss, M1HW)
+    # ports
+    c.port("vin", "metal3", F[0][0]["a"][1], y_v)
+    c.port("sense", "metal3", sf_["out"][1], sf_["out"][2])
+    for i, (f, _) in enumerate(F):
+        c.port(f"f{i}", "metal2", f["en"][1], f["en"][2])
+        c.port(f"f{i}_b", "metal2", f["en_b"][1], f["en_b"][2])
+    c.port("sh", "metal3", H[1][0]["en"][1], y_sh)
+    c.port("sh_b", "metal3", H[1][0]["en_b"][1], y_shb)
+    c.port("en", "metal2", sf_["en"][1], sf_["en"][2])
+    c.port("vdd", "metal1", F[0][0]["vdd"][1], y_vdd, "power")
+    c.port("vss", "metal1", x_vs + 200, y_vss, "ground")
+    return c.save()
+
+
 CELLDEFS = {
     "tg_s": (lambda: tg("tg_s", "n_1_028", "p_2_028"), "tg", {"wn": "1u", "wp": "2u"}),
     "tg_l": (lambda: tg("tg_l", "n_10_028", "p_20_028"), "tg", {"wn": "10u", "wp": "20u"}),
@@ -565,6 +649,7 @@ CELLDEFS = {
     "mom_x2": (lambda: mom_array("mom_x2", 2), None, {}),
     "mom_x4": (lambda: mom_array("mom_x4", 4), None, {}),
     "kblock": (lambda: kblock("kblock"), "kelvin", {}),
+    "cim4": (lambda: cim4("cim4"), "cim4", {}),
     "dl0": (lambda: dlite("dl0", 1, 1), "dlite_sf", {}),
     "dl1": (lambda: dlite("dl1", 2, 1), "dlite_sf", {}),
     "dl2": (lambda: dlite("dl2", 1, 2), "dlite_sf", {}),
@@ -647,7 +732,7 @@ def lvs(name, subckt, params):
 def schematic(subckt, params, name):
     """Flatten a sim/cells subckt to nfet_03v3/pfet_03v3 instances, as a subckt named `name`."""
     import itertools
-    text = "\n".join((SIM / f).read_text() for f in ("devices.spice", "tg.spice", "dlite_core.spice", "sf.spice", "devs.spice"))
+    text = "\n".join((SIM / f).read_text() for f in ("devices.spice", "tg.spice", "dlite_core.spice", "sf.spice", "devs.spice", "cim.spice"))
     lines = []
     for l in text.splitlines():
         if l.startswith("+") and lines: lines[-1] += " " + l[1:]
