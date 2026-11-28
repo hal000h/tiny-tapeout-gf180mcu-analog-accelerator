@@ -137,6 +137,7 @@ def top(outs, results: Path, name="top"):
                       6: lambda p: abs(p["v_sense"]) < 0.05,
                       7: lambda p: abs(p["v_h"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
                       8: lambda p: 0.5 < p["v_sense"] < 0.85,
+                      9: lambda p: abs(p["v_y"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
                       5: lambda p: 0.4e6 < p["f_uo0"] < 1.5e6}
                 try:
                     ok = checks[c](p)
@@ -183,6 +184,20 @@ def ret(outs, results: Path):
                     rows.append(dict(corner=corner, temp=temp, vpark=p["vpark"], var=k, v_held=p[f"h{k}"],
                                      drift_mV_per_ms=p[f"d{k}"]))
     _write(results / "ret.csv", rows)
+    return rows
+
+
+def mma(outs, results: Path):
+    """Mismatch array: V(y) after sharing unit k with the reference (ideal C/(2C+Cp))."""
+    pat = re.compile(r"(\w+)=([-+0-9.eE]+)")
+    rows = []
+    for corner, temp, d, stdout in outs:
+        for l in stdout.splitlines():
+            if l.startswith("RESULT"):
+                p = {k: float(v) for k, v in pat.findall(l)}
+                rows.append(dict(corner=corner, temp=temp, unit=int(p["k"]), v_charged=p["vy_chg"],
+                                 v_shared=p["vy"], ratio=p["vy"] / p["vy_chg"], v_sense=p["vs"]))
+    _write(results / "mma.csv", rows)
     return rows
 
 

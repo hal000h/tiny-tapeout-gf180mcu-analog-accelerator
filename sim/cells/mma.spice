@@ -1,0 +1,28 @@
+* MOM mismatch array (MODE 6, uio[1] = 1). Eight test units u_k, each joined to the shared
+* node y by its own share switch (h_k), a reference unit on y, one sample switch from vin
+* (FORCE) to y, and a PMOS follower on y. Unit k is charged through y, then y alone is
+* reset, then unit k is shared with y: V(y) = V * C_k / (C_k + C_y), so the spread of V(y)
+* over k is the unit-to-unit capacitor mismatch referred to the common reference.
+.subckt mma8 vin sense sa sa_b h0 h0_b h1 h1_b h2 h2_b h3 h3_b h4 h4_b h5 h5_b h6 h6_b
++ h7 h7_b en vdd vss cu=238f cp=5f
+XS vin y sa sa_b vdd vss tg wn=1u wp=2u l=0.28u
+XH0 u0 y h0 h0_b vdd vss tg wn=1u wp=2u l=0.28u
+XH1 u1 y h1 h1_b vdd vss tg wn=1u wp=2u l=0.28u
+XH2 u2 y h2 h2_b vdd vss tg wn=1u wp=2u l=0.28u
+XH3 u3 y h3 h3_b vdd vss tg wn=1u wp=2u l=0.28u
+XH4 u4 y h4 h4_b vdd vss tg wn=1u wp=2u l=0.28u
+XH5 u5 y h5 h5_b vdd vss tg wn=1u wp=2u l=0.28u
+XH6 u6 y h6 h6_b vdd vss tg wn=1u wp=2u l=0.28u
+XH7 u7 y h7 h7_b vdd vss tg wn=1u wp=2u l=0.28u
+C0 u0 vss {cu}
+C1 u1 vss {cu}
+C2 u2 vss {cu}
+C3 u3 vss {cu}
+C4 u4 vss {cu}
+C5 u5 vss {cu}
+C6 u6 vss {cu}
+C7 u7 vss {cu}
+CR y vss {cu}
+CPY y vss {cp}
+XSF y sense en vss sf_p
+.ends

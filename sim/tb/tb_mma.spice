@@ -1,0 +1,60 @@
+* Mismatch array, one unit k per run: reset all (vin = 0, sample and every share on) 0-1us;
+* charge unit k through y (vin = 1 V, sample and h_k on) 2-6us; reset y alone (vin = 0,
+* sample on) 7-9us; share unit k with y (h_k on) from 10us; read y and SENSE at 13.9us.
+.include header.spice
+.param vin=1.0 rsrc=550 cpad=5p tr=1n rpad=550 cprobe=10p rpu=330k
+.param k0=0 k1=0 k2=0 k3=0 k4=0 k5=0 k6=0 k7=0
+VDD vdd 0 {vdd}
+VIN src 0 pwl(0 0 1.5u 0 {1.5u+tr} {vin} 6.5u {vin} {6.5u+tr} 0)
+RSRC src pad {rsrc}
+CPAD pad 0 {cpad}
+VSA sa 0 pwl(0 {vdd} 1u {vdd} {1u+tr} 0 2u 0 {2u+tr} {vdd} 6u {vdd} {6u+tr} 0 7u 0 {7u+tr} {vdd} 9u {vdd} {9u+tr} 0)
+ESA sa_b 0 vdd sa 1
+VH0 h0 0 pwl(0 {vdd} 1u {vdd} {1u+tr} 0 2u 0 {2u+tr} {k0*vdd} 6u {k0*vdd} {6u+tr} 0 10u 0 {10u+tr} {k0*vdd})
+EH0 h0_b 0 vdd h0 1
+VH1 h1 0 pwl(0 {vdd} 1u {vdd} {1u+tr} 0 2u 0 {2u+tr} {k1*vdd} 6u {k1*vdd} {6u+tr} 0 10u 0 {10u+tr} {k1*vdd})
+EH1 h1_b 0 vdd h1 1
+VH2 h2 0 pwl(0 {vdd} 1u {vdd} {1u+tr} 0 2u 0 {2u+tr} {k2*vdd} 6u {k2*vdd} {6u+tr} 0 10u 0 {10u+tr} {k2*vdd})
+EH2 h2_b 0 vdd h2 1
+VH3 h3 0 pwl(0 {vdd} 1u {vdd} {1u+tr} 0 2u 0 {2u+tr} {k3*vdd} 6u {k3*vdd} {6u+tr} 0 10u 0 {10u+tr} {k3*vdd})
+EH3 h3_b 0 vdd h3 1
+VH4 h4 0 pwl(0 {vdd} 1u {vdd} {1u+tr} 0 2u 0 {2u+tr} {k4*vdd} 6u {k4*vdd} {6u+tr} 0 10u 0 {10u+tr} {k4*vdd})
+EH4 h4_b 0 vdd h4 1
+VH5 h5 0 pwl(0 {vdd} 1u {vdd} {1u+tr} 0 2u 0 {2u+tr} {k5*vdd} 6u {k5*vdd} {6u+tr} 0 10u 0 {10u+tr} {k5*vdd})
+EH5 h5_b 0 vdd h5 1
+VH6 h6 0 pwl(0 {vdd} 1u {vdd} {1u+tr} 0 2u 0 {2u+tr} {k6*vdd} 6u {k6*vdd} {6u+tr} 0 10u 0 {10u+tr} {k6*vdd})
+EH6 h6_b 0 vdd h6 1
+VH7 h7 0 pwl(0 {vdd} 1u {vdd} {1u+tr} 0 2u 0 {2u+tr} {k7*vdd} 6u {k7*vdd} {6u+tr} 0 10u 0 {10u+tr} {k7*vdd})
+EH7 h7_b 0 vdd h7 1
+XM pad sf_out sa sa_b h0 h0_b h1 h1_b h2 h2_b h3 h3_b h4 h4_b h5 h5_b h6 h6_b h7 h7_b vdd vdd 0 mma8
+RPS sf_out sense {rpad}
+CPS sense 0 {cpad+cprobe}
+RPU sense vdd {rpu}
+.control
+foreach k 0 3 7
+  alterparam k0 = 0
+  alterparam k1 = 0
+  alterparam k2 = 0
+  alterparam k3 = 0
+  alterparam k4 = 0
+  alterparam k5 = 0
+  alterparam k6 = 0
+  alterparam k7 = 0
+  if $k = 0
+    alterparam k0 = 1
+  end
+  if $k = 3
+    alterparam k3 = 1
+  end
+  if $k = 7
+    alterparam k7 = 1
+  end
+  reset
+  tran 5n 15u 0 20n
+  meas tran vy find v(xm.y) at=13.9u
+  meas tran vy_chg find v(xm.y) at=5.9u
+  meas tran vs find v(sense) at=13.9u
+  echo "RESULT k=$k vy=$&vy vy_chg=$&vy_chg vs=$&vs"
+end
+.endc
+.end

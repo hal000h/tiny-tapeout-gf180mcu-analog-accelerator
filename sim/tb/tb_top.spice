@@ -168,6 +168,22 @@ let vsense = v(spin)
 echo "RESULT case=8 v_sense=$&vsense"
 alterparam ifn = 0
 alterparam rf = 1
+* case 9: MODE 6 with uio[1] = 1 (mismatch array), static: SAMPLE and SHARE on, "all" (uio[3]) on,
+* FORCE = 1.0 V: the sample switch drives y to FORCE; SENSE shows the follower (330k pull-up).
+alterparam m0 = 0
+alterparam m1 = 1
+alterparam m2 = 1
+alterparam smp = 1
+alterparam shr = 1
+alterparam xw = 1
+alterparam vf = 1.0
+alterparam vs = 3.3
+alterparam rs = 330k
+reset
+op
+let vy = v(xtop.xmma.y)
+let vsense = v(spin)
+echo "RESULT case=9 v_y=$&vy v_sense=$&vsense"
 alterparam m0 = 1
 alterparam m1 = 1
 alterparam m2 = 1
