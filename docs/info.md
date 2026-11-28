@@ -91,10 +91,10 @@ To measure leakage, leave SHARE off after sharing and watch SENSE drift. During 
 For `SEL` = 1 (C2 ends up at about 0.66 × V_in), keep FORCE at or below about 2.4 V so the follower stays in its linear range.
 
 Simulated, post-layout, across process corners and −40 to 85 °C:
-- Share gain within about 0.007 of C1 / (C1 + C2)
+- Share gain within about 0.009 of C1 / (C1 + C2)
 - Offset −1 to −4 mV
-- Non-linearity under 1.6 mV
-- C2 droop under 2.5 mV per ms
+- Non-linearity under 1.8 mV
+- C2 droop under 2.6 mV per ms
 
 **Dot product (MODE 4).** Use the same 330 kΩ pull-up as MODE 3, and keep FORCE at or below about 1.6 V.
 1. **Reset:** FORCE = 0 V, SAMPLE = 1, SHARE = 1. This resets all units, whatever X and W are.
@@ -104,9 +104,9 @@ Simulated, post-layout, across process corners and −40 to 85 °C:
 5. **Share:** SHARE = 1. **Read SENSE while SHARE is still on.** Releasing SHARE first adds switch charge injection (about 28 mV of non-linearity in simulation).
 
 Post-layout simulation, FORCE = 1 V, across corners and −40 to 85 °C:
-- step 243.6–244.9 mV per unit of S;
-- non-linearity under 0.7 mV;
-- constant offset of +16 to +20 mV (from coupling onto the shared node; S = 0 measures it).
+- step 241.5–243.0 mV per unit of S;
+- non-linearity under 0.9 mV;
+- constant offset of +15 to +20 mV (from coupling onto the shared node; S = 0 measures it).
 
 **Second set of test devices (MODE 5).** Use the same method as MODE 2 (series resistor, 10× probes, subtract the probe currents). Simulated:
 - **Matched pairs:** compare V_GS at equal current; on silicon the difference is the mismatch.
@@ -119,17 +119,17 @@ Post-layout simulation, FORCE = 1 V, across corners and −40 to 85 °C:
 3. **Reset y:** FORCE = 0 V, SAMPLE = 1, then SAMPLE = 0.
 4. **Share:** SHARE = 1. Read SENSE.
 
-To calibrate the follower, set SAMPLE = 1 (y then follows FORCE) and sweep FORCE. With r = V(y) / V_in ≈ 0.466, a unit whose capacitance is off by ΔC/C moves V(y) by about V_in × r × (1 − r) × ΔC/C. That is 0.6 mV per 0.1 % at V_in = 2.4 V, so average many readings per unit.
+To calibrate the follower, set SAMPLE = 1 (y then follows FORCE) and sweep FORCE. With r = V(y) / V_in ≈ 0.45, a unit whose capacitance is off by ΔC/C moves V(y) by about V_in × r × (1 − r) × ΔC/C. That is 0.6 mV per 0.1 % at V_in = 2.4 V, so average many readings per unit.
 
 Post-layout simulation across corners and −40 to 85 °C:
-- r = 0.4637–0.4673;
-- the layout itself puts every unit within 12 ppm of the mean (no systematic edge effect), so measured differences are mismatch.
+- r = 0.4486–0.4529;
+- the layout itself puts every unit within 15 ppm of the mean (no systematic edge effect), so measured differences are mismatch.
 
 **MOS-capacitor cell (MODE 3, `uio[1]` = 1, `SEL` = 0).** Use the MODE 3 procedure and sweep V_in. Post-layout simulation, V(C2) / V_in across corners and −40 to 85 °C:
 
 | V_in (V) | 0.2 | 0.6 | 1.0 | 1.5 | 2.4 | 3.0 |
 |---|---|---|---|---|---|---|
-| V(C2) / V_in | 0.53–0.56 | 0.49–0.65 | 0.64–0.69 | 0.61–0.66 | 0.57–0.61 | 0.55–0.58 |
+| V(C2) / V_in | 0.53–0.56 | 0.49–0.65 | 0.64–0.69 | 0.61–0.67 | 0.57–0.61 | 0.56–0.59 |
 
 Above threshold the result follows V(C2) ≈ (V_in + V_t) / 2: only charge above threshold is shared. Keep the follower range in mind: SENSE readings above about 2.4 V on C2 are compressed.
 
@@ -143,9 +143,9 @@ Post-layout simulation, V_in = 1 V. Drift in mV/ms for SEL 0/1/2/3:
 
 | V_park | Typical, 27 °C | Worst corner (85 °C) |
 |---|---|---|
-| 0 V | −0.35 / −0.05 / −0.07 / −0.36 | −189 / −37 / −67 / −191 |
-| 1 V | about 0.01 | about 0.01 |
-| 3.3 V | +0.05 / +0.02 / +0.02 / +0.004 | +75 / +11 / +14 / +9 |
+| 0 V | −0.34 / −0.05 / −0.04 / −0.36 | −188 / −37 / −59 / −190 |
+| 1 V | about +0.015 | under 0.03 |
+| 3.3 V | +0.06 / +0.02 / +0.02 / +0.005 | +75 / +11 / +12 / +9 |
 
 Temperature has a strong effect, so heating the board shows it directly.
 
