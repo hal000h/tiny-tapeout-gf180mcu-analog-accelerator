@@ -39,7 +39,7 @@ TRACK_PITCH = um(0.68)
 JUMP = um(1.2)            # metal4 antenna jumper length at each enable drop
 UA0_X, UA1_X = um(327.32), um(283.64)
 STRIP_X0 = um(320.4)      # first strip column (right of kblock), one column per row-2 net
-ROW2 = [("cim4", 8.0)]
+ROW2 = [("cim4", 8.0), ("ret4", None)]
 ROW1_DEPTH = um(34.4)     # tallest row-1 block (the D-lite cells)
 
 # block, left edge (um); placed left to right with their tops at ROW_TOP
@@ -62,6 +62,9 @@ NETS2 = {
     **{f"cf{k}": ("cim4", f"f{k}") for k in range(4)},
     **{f"cf{k}_b": ("cim4", f"f{k}_b") for k in range(4)},
     "csh": ("cim4", "sh"), "csh_b": ("cim4", "sh_b"), "cen": ("cim4", "en"),
+    **{f"s{k}o": ("ret4", f"s{k}") for k in range(4)},
+    **{f"s{k}o_b": ("ret4", f"s{k}_b") for k in range(3)},
+    **{f"e{k}": ("ret4", f"e{k}") for k in range(4)},
 }
 
 
@@ -88,14 +91,21 @@ print("floorplan: row1 top %.2f, row2 top %.2f um; main tracks from %.2f, channe
 
 
 def macro_pins():
-    """{net: x centre} of the macro's bottom-edge pins, from dig.def (DEF units 2000/um)."""
+    """{net: x centre} of the macro's bottom-edge pins, from dig.def (DEF units 2000/um).
+
+    Each pin's DEF entry is parsed on its own: TT's top-edge pins are FIXED rather than
+    PLACED, and a pattern spanning entries would swallow the following pin.
+    """
     import re
     d = (DIG / "dig.def").read_text()
+    pins = d[d.index("\nPINS"):d.index("END PINS")]
     out = {}
-    for n, x1, y1, x2, y2, px, py in re.findall(
-            r"- (\S+) \+ NET \S+.*?\+ LAYER \S+ \( (-?\d+) (-?\d+) \) \( (-?\d+) (-?\d+) \).*?\+ PLACED \( (-?\d+) (-?\d+) \)", d, re.S):
-        if int(py) < 4000:
-            out[n.replace("\\", "")] = (int(px) + (int(x1) + int(x2)) // 2) // 10   # 2000/um -> 200/um
+    for entry in re.split(r"\n\s+- ", pins)[1:]:
+        name = entry.split()[0].replace("\\", "")
+        lay = re.search(r"\+ LAYER \S+ \( (-?\d+) (-?\d+) \) \( (-?\d+) (-?\d+) \)", entry)
+        pl = re.search(r"\+ (?:PLACED|FIXED) \( (-?\d+) (-?\d+) \)", entry)
+        if lay and pl and int(pl.group(2)) < 4000:
+            out[name] = (int(pl.group(1)) + (int(lay.group(1)) + int(lay.group(3))) // 2) // 10   # 2000/um -> 200/um
     return out
 
 
@@ -170,11 +180,16 @@ def build():
     c.via("via3", UA0_X, yf); c.wire("metal4", UA0_X, yf, UA0_X, um(0.5))
     c.via("via3", UA1_X, ys0); c.wire("metal4", UA1_X, ys0, UA1_X, um(0.5))
     # ---- row 2 ----
-    blk2 = {}
+    # row-2 blocks share one vss rail height; the row's tallest block above it sets it
+    blk2, x = {}, None
+    over = max(B.cell_bbox(n)[3] - B.ports(n)["vss"][2] for n, _ in ROW2)
+    y_rail2 = ROW2_TOP - over
     for name, left in ROW2:
         bb = B.cell_bbox(name)
-        p, b = c.sub(name, um(left) - bb[0], ROW2_TOP - bb[3], "X" + name.upper())
+        xl = um(left) if left is not None else x + ROW_GAP
+        p, b = c.sub(name, xl - bb[0], y_rail2 - B.ports(name)["vss"][2], "X" + name.upper())
         blk2[name] = (p, b)
+        x = b[2]
         assert not (b[0] < VGND_X + um(1.5) and b[2] > VGND_X - um(1.5)), f"{name} overlaps the VGND stripe"
         assert b[2] < UA1_X - um(2), f"{name} reaches the ua[1] drop"
     xr = max(b[2] for _, b in blk2.values())
@@ -268,6 +283,15 @@ def route_enables(c, blk, blk2):
 
     for n, xp, xe, target in nets:
         y = track[n]
+        if n not in NETS2 and abs(xp - target[0]) < um(1.5):
+            # pin almost above its target: two via2 cuts on one track would be too close, so
+            # jog across on metal2 at the track height (all metal2, ~45 um: antenna-safe)
+            xt, yt, layer = target
+            c.wire("metal2", xp, y_pin, xp, y); c.wire("metal2", xp, y, xt, y); c.wire("metal2", xt, y, xt, yt)
+            if layer == "metal3":
+                c.via("via2", xt, yt)
+            print(f"  {n}: pin {abs(xp - xt) / U:.2f} um from its target, metal2 jog")
+            continue
         c.wire("metal2", xp, y_pin, xp, y); c.via("via2", xp, y)
         if n in NETS2:
             c.wire("metal3", xp, y, xe, y); c.via("via2", xe, y)
@@ -283,8 +307,7 @@ def route_enables(c, blk, blk2):
 def schematic_top():
     """Flatten sim/cells/top.spice to PDK devices and std-cell instances for LVS."""
     import re
-    files = ("devices.spice", "tg.spice", "dlite_core.spice", "sf.spice", "devs.spice", "cim.spice", "ro.spice", "top.spice")
-    text = "\n".join((B.SIM / f).read_text() for f in files)
+    text = "\n".join(f.read_text() for f in sorted(B.SIM.glob("*.spice")))   # every sim cell netlist
     lines = []
     for l in text.splitlines():
         if l.startswith("+") and lines: lines[-1] += " " + l[1:]
