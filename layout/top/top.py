@@ -39,7 +39,8 @@ TRACK_PITCH = um(0.68)
 JUMP = um(1.2)            # metal4 antenna jumper length at each enable drop
 UA0_X, UA1_X = um(327.32), um(283.64)
 STRIP_X0 = um(320.4)      # first strip column (right of kblock), one column per row-2 net
-ROW2 = [("cim4", 8.0), ("ret4", None)]
+ROW2 = [("cim4", 8.0), ("ret4", None), ("kblock2", 207.0)]
+NO_METAL4 = {"kblock", "kblock2"}   # blocks the metal4 pad drops may cross
 ROW1_DEPTH = um(34.4)     # tallest row-1 block (the D-lite cells)
 
 # block, left edge (um); placed left to right with their tops at ROW_TOP
@@ -65,6 +66,8 @@ NETS2 = {
     **{f"s{k}o": ("ret4", f"s{k}") for k in range(4)},
     **{f"s{k}o_b": ("ret4", f"s{k}_b") for k in range(3)},
     **{f"e{k}": ("ret4", f"e{k}") for k in range(4)},
+    **{f"q{k}": ("kblock2", f"en{k}") for k in range(6)},
+    **{f"q{k}_b": ("kblock2", f"en{k}_b") for k in range(6)},
 }
 
 
@@ -191,18 +194,19 @@ def build():
         blk2[name] = (p, b)
         x = b[2]
         assert not (b[0] < VGND_X + um(1.5) and b[2] > VGND_X - um(1.5)), f"{name} overlaps the VGND stripe"
-        assert b[2] < UA1_X - um(2), f"{name} reaches the ua[1] drop"
+        assert name in NO_METAL4 or b[2] < UA1_X - um(2), f"{name} reaches the ua[1] drop"
+        assert b[2] < STRIP_X0 - um(1.5), f"{name} reaches the metal2 strip"
     xr = max(b[2] for _, b in blk2.values())
     # vss: row-2 rail (all row-2 cells share the D-lite rail height) out to the VGND stripe
     y_vss2 = next(iter(blk2.values()))[0]["vss"][2]
-    c.wire("metal1", min(b[0] for _, b in blk2.values()), y_vss2, VGND_X, y_vss2, B.M1HW)
+    c.wire("metal1", min(b[0] for _, b in blk2.values()), y_vss2, max(b[2] for _, b in blk2.values()), y_vss2, B.M1HW)
     for v in ("via1", "via2", "via3"):
         c.via(v, VGND_X, y_vss2)
     # vdd: metal3 bus from the VDPWR stripe, stubs up from each block
     c.wire("metal3", VDPWR_X, Y_VDD2, xr, Y_VDD2)
     c.via("via3", VDPWR_X, Y_VDD2)
     for name, (p, b) in blk2.items():
-        leads = [v[1] for k, v in p.items() if k not in ("vdd", "vss", "vin", "sense")]
+        leads = [v[1] for k, v in p.items() if k not in ("vdd", "vss", "vin", "force", "sense") and not k.startswith("n")]
         _, xv, yv = p["vdd"]
         xs = pick_stub_x(name, p, b, leads)
         c.wire("metal1", xv, yv, xs, yv, B.M1HW)
@@ -211,7 +215,7 @@ def build():
     c.via("via3", UA0_X, Y_FORCE2); c.wire("metal3", min(b[0] for _, b in blk2.values()), Y_FORCE2, UA0_X, Y_FORCE2)
     c.via("via3", UA1_X, Y_SENSE2); c.wire("metal3", min(b[0] for _, b in blk2.values()), Y_SENSE2, UA1_X, Y_SENSE2)
     for name, (p, b) in blk2.items():
-        _, xv, yv = p["vin"]
+        _, xv, yv = p["vin"] if "vin" in p else p["force"]
         c.via("via3", xv, yv); c.wire("metal4", xv, yv, xv, Y_FORCE2); c.via("via3", xv, Y_FORCE2)
         _, xs_, ys_ = p["sense"]
         c.via("via3", xs_, ys_); c.wire("metal4", xs_, ys_, xs_, Y_SENSE2); c.via("via3", xs_, Y_SENSE2)
@@ -339,6 +343,9 @@ def schematic_top():
                 out.append(f"X{prefix}{t[0]} {' '.join(nets)} {'nfet_03v3' if cell == 'nmos3' else 'pfet_03v3'} w={w} l={l}")
             elif cell.startswith("gf180mcu_fd_sc"):
                 out.append(f"X{prefix}{t[0]} {' '.join(nets)} {cell}")
+            elif cell in ("pnp_10p00x10p00", "ppolyf_u"):
+                params = " ".join(f"{k}={ev(v, e)}" for k, v in kv.items())
+                out.append(f"X{prefix}{t[0]} {' '.join(nets)} {cell} {params}".rstrip())
             elif t[0][0] in "CcRr":
                 continue
             else:
@@ -359,9 +366,20 @@ def check():
                        f"load {TOP}", "select top cell", f"extract path {B.CELLS}", "extract all",
                        "ext2spice lvs", f"ext2spice -p {B.CELLS} -o {B.CELLS}/{TOP}_ext.spice {TOP}"],
                       f"{TOP}_check")
-    print("DRC:", re.findall(r"DRC_COUNT (.*)", out))
-    for w in re.findall(r"DRC_WHY (.*)", out)[:24]:
+    # same allow-list as the cell checks (PDK fixed-cell artifacts; see build.DRC_ALLOW)
+    whys = re.findall(r"DRC_WHY (.*)", out)
+    n_kept, n_allowed, kept = 0, 0, []
+    for msg, boxes in zip(whys[0::2], whys[1::2]):
+        n = len(re.findall(r"\{", boxes))
+        if msg in B.DRC_ALLOW:
+            n_allowed += n
+        else:
+            n_kept += n; kept += [msg, boxes]
+    print("DRC:", n_kept, f"({n_allowed} allow-listed PDK-cell artifact boxes ignored)" if n_allowed else "",
+          "| Magic count", re.findall(r"DRC_COUNT (.*)", out))
+    for w in kept[:24]:
         print("  ", w[:220])
+    B.fix_pnp_name(B.CELLS / f"{TOP}_ext.spice")
     sch = B.CELLS / f"{TOP}_sch.spice"
     sch.write_text(schematic_top())
     pdk = Path(os.environ["PDK_ROOT"]) / "gf180mcuD"

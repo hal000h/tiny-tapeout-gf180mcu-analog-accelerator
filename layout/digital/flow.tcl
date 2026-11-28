@@ -51,7 +51,7 @@ set_io_pin_constraint -pin_names $bottom -region bottom:*
 place_pins -hor_layers Metal3 -ver_layers Metal2 -min_distance 2
 
 # Placement
-global_placement -density 0.45 -skip_io
+global_placement -density 0.65 -skip_io
 detailed_placement
 check_placement -verbose
 
