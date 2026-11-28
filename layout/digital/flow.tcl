@@ -31,6 +31,13 @@ add_pdn_stripe -grid core -layer Metal1 -followpins -width 0.6
 add_pdn_stripe -grid core -layer Metal4 -width 2.0 -pitch 400 -offset 3.28 -starts_with POWER
 add_pdn_connect -grid core -layers {Metal1 Metal4}
 pdngen
+# The top level runs TT's VDPWR/VGND stripes (metal4) through the whole macro height, including
+# the margins outside the core where these straps stop; keep the router's metal4 out of both
+# strap columns over the full die height so nothing it routes there can touch a stripe.
+foreach x {3.84 203.84} {
+  odb::dbObstruction_create [ord::get_db_block] [[[ord::get_db] getTech] findLayer Metal4] \
+    [ord::microns_to_dbu [expr $x - 1.4]] 0 [ord::microns_to_dbu [expr $x + 1.4]] [ord::microns_to_dbu $DIE_H]
+}
 
 # Pins: TT pins at the template positions; analog-side enables on the bottom edge.
 source tt_pins.tcl

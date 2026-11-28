@@ -7,6 +7,7 @@ source ../../tools/env.sh
 export PDK_ROOT
 python3 spice2v.py > dig.v
 python3 spice2v.py --spice > dig.spice
+python3 gen_tt_pins.py
 ~/eda/pnr/bin/openroad -no_init -exit flow.tcl > flow.log 2>&1
 magic -dnull -noconsole -rcfile "$PDK_ROOT/gf180mcuD/libs.tech/magic/gf180mcuD.magicrc" mag_check.tcl > mag_check.log 2>&1
 netgen -batch source lvs.tcl > lvs.log 2>&1
