@@ -23,6 +23,10 @@ DEVICES = {
     "p_20_028":  ("pfet_03v3", "w 5.0 l 0.28 nf 4 guard 0 diffcov 70 topc 1 botc 0"),     # TG large PMOS (4 x 5 = 20 um)
     "n_1_1t":    ("nfet_03v3", "w 1.0 l 1.0 nf 1 guard 0 diffcov 70 topc 0 botc 1"),  # long-L TG NMOS
     "p_2_1t":    ("pfet_03v3", "w 2.0 l 1.0 nf 1 guard 0 diffcov 70 topc 1 botc 0"),  # long-L TG PMOS
+    "n_2_1d":    ("nfet_03v3", "w 2.0 l 1.0 nf 1 guard 0 diffcov 70 topc 1 botc 0"),  # MODE 5 NMOS pair
+    "p_2_1d":    ("pfet_03v3", "w 2.0 l 1.0 nf 1 guard 0 diffcov 70 topc 0 botc 1"),  # MODE 5 PMOS pair
+    "q_pnp10":   ("pnp_10p00x10p00", ""),                                         # MODE 5 vertical PNP
+    "r_pp20":    ("ppolyf_u", "w 1.0 l 20.0 guard 0"),   # MODE 5 poly resistor; the PDK guard ring's p+ sits 0.27 um from the body's (PP.2 needs 0.4)
     "p_16_05":   ("pfet_03v3", "w 4.0 l 0.5 nf 4 guard 0 diffcov 70 botc 0"),      # follower PMOS (4 x 4 = 16 um)
     "n_2_028":   ("nfet_03v3", "w 2.0 l 0.28 nf 1 guard 0 diffcov 70 topc 0"),     # follower drain switch
 }
@@ -71,6 +75,17 @@ def read_rects(path):
             layer = l[3:-3]
         elif l.startswith("rect ") and layer:
             out.setdefault(layer, []).append(tuple(int(v) * k for v in l.split()[1:5]))
+    return out
+
+
+def labels(name):
+    """{label: [(x, y), ...]} from gen/<name>.mag (internal units)."""
+    text = (GEN / f"{name}.mag").read_text(); k = mag_scale(text)
+    out = {}
+    for l in text.splitlines():
+        if l.startswith("flabel"):
+            t = l.split()
+            out.setdefault(t[-1], []).append((k * (int(t[2]) + int(t[4])) // 2, k * (int(t[3]) + int(t[5])) // 2))
     return out
 
 

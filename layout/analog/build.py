@@ -314,7 +314,9 @@ def dut(name, dev, kind):
     """Kelvin test device: force switch (tg_l) and sense switch (tg_s) to a diode-connected
     device. Ports: force, sense, node (device drain/gate), en, en_b, vdd, vss.
 
-    kind 'n': NMOS, source to vss; 'p': PMOS in its own well, source and body to vdd.
+    kind 'n': NMOS, source to vss; 'p': PMOS in its own well, source and body to vdd;
+    'q': vertical PNP (emitter = node, base and collector to vss); 'r': poly resistor from
+    node to vss.
     """
     c = Cell(name)
     pl, bl = c.sub("tg_l", 0, 0, "XF")
@@ -331,32 +333,68 @@ def dut(name, dev, kind):
     # device right of tg_s
     t = dv.terminals(dev); db = t["bbox"]
     xd0 = bs[2] + 400 - db[0]
-    drain0 = t["sd"][0]
-    yd0 = y_node - ctr(drain0)[1]                          # drain contact centred on the node bus,
-    yd0 = max(yd0, y_vss + TAP_H + 200 - db[1])            # but 1 um clear of the vss tap strip
-    assert drain0[1] + yd0 <= y_node <= drain0[3] + yd0, "node bus outside the drain contact"
-    d = c.use(dev, xd0, yd0, "XM")
-    xdr, ydr = ctr(d["sd"][0]); xso, yso = ctr(d["sd"][1])
-    c.via("via1", xdr, y_node); c.via("via2", xdr, y_node)
-    c.wire("metal3", xb_l, y_node, xdr, y_node)
-    # gate -> drain: poly out to the left of the drain column, then metal1 to the drain
-    g = d["gate"][0]
-    xg = d["sd"][0][0] - 180
-    gx, gy = ctr(g)
-    c.rect("polysilicon", xg - 37, gy - 28, gx, gy + 28)
-    c.rect("polysilicon", xg - 37, gy - 37, xg + 37, gy + 37)
-    c.rect("polycontact", xg - 23, gy - 23, xg + 23, gy + 23)
-    c.rect("metal1", xg - 34, gy - 34, xg + 34, gy + 34)
-    c.wire("metal1", xg, gy, xg, ydr, M1HW)
-    c.wire("metal1", xg, ydr, xdr, ydr, M1HW)
-    # the device's own gate-contact metal1 is otherwise unused: grow it away from the
-    # device to the 0.1444 um^2 minimum area
-    if ctr(g)[1] > ydr:
-        c.rect("metal1", g[0] - 11, g[1], g[2] + 11, g[1] + 85)
+    if kind in "np":
+        drain0 = t["sd"][0]
+        yd0 = y_node - ctr(drain0)[1]                      # drain contact centred on the node bus,
+        yd0 = max(yd0, y_vss + TAP_H + 200 - db[1])        # but 1 um clear of the vss tap strip
+        assert drain0[1] + yd0 <= y_node <= drain0[3] + yd0, "node bus outside the drain contact"
+        d = c.use(dev, xd0, yd0, "XM")
+        xdr, ydr = ctr(d["sd"][0]); xso, yso = ctr(d["sd"][1])
+        c.via("via1", xdr, y_node); c.via("via2", xdr, y_node)
+        c.wire("metal3", xb_l, y_node, xdr, y_node)
+        # gate -> drain: poly out to the left of the drain column, then metal1 to the drain
+        g = d["gate"][0]
+        xg = d["sd"][0][0] - 180
+        gx, gy = ctr(g)
+        c.rect("polysilicon", xg - 37, gy - 28, gx, gy + 28)
+        c.rect("polysilicon", xg - 37, gy - 37, xg + 37, gy + 37)
+        c.rect("polycontact", xg - 23, gy - 23, xg + 23, gy + 23)
+        c.rect("metal1", xg - 34, gy - 34, xg + 34, gy + 34)
+        c.wire("metal1", xg, gy, xg, ydr, M1HW)
+        c.wire("metal1", xg, ydr, xdr, ydr, M1HW)
+        # the device's own gate-contact metal1 is otherwise unused: grow it away from the
+        # device to the 0.1444 um^2 minimum area
+        if ctr(g)[1] > ydr:
+            c.rect("metal1", g[0] - 11, g[1], g[2] + 11, g[1] + 85)
+        else:
+            c.rect("metal1", g[0] - 11, g[3] - 85, g[2] + 11, g[3])
+        xnode = xdr
+    elif kind == "q":
+        # vertical PNP, emitter = node; above the tap strip; base and collector rings to vss
+        yq0 = y_vss + TAP_H + 200 - db[1]
+        d = c.use(dev, xd0, yq0, "XQ")
+        lab = dv.labels(dev)
+        ex, ey = lab["E"][0][0] + xd0, lab["E"][0][1] + yq0
+        c.wire("metal3", xb_l, y_node, ex, y_node)
+        # rise to the emitter on metal2: a metal3 riser would cross the Kelvin block's
+        # metal3 FORCE/SENSE buses
+        c.via("via2", ex, y_node)
+        c.wire("metal2", ex, y_node, ex, ey)
+        c.via("via1", ex, ey)
+        bx = min(p[0] for p in lab["B"]) + xd0          # left base contact column
+        cx = min(p[0] for p in lab["C"]) + xd0          # left collector contact column
+        c.wire("metal1", cx, ey, bx, ey, M1HW)            # base ring -> collector ring
+        cy_bot = min(p[1] for p in lab["C"]) + yq0
+        c.wire("metal1", ex, cy_bot, ex, y_vss, M1HW)     # collector ring -> vss rail
+        xnode = ex
+        xso, yso = ex, cy_bot
     else:
-        c.rect("metal1", g[0] - 11, g[3] - 85, g[2] + 11, g[3])
+        # poly resistor: bottom contact = node (on the node bus), top contact to vss on metal2
+        pc = sorted(dv.rects(dev)["polycontact"], key=lambda b: b[1])
+        yr0 = y_node - ctr(pc[0])[1]
+        assert db[1] + yr0 >= y_vss + TAP_H + 100, "resistor runs into the tap strip"
+        d = c.use(dev, xd0, yr0, "XR")
+        (xb_, yb_), (xt_, yt_) = ctr(pc[0]), ctr(pc[1])
+        xb_ += xd0; yb_ += yr0; xt_ += xd0; yt_ += yr0
+        c.wire("metal3", xb_l, y_node, xb_, y_node)
+        c.via("via2", xb_, yb_); c.via("via1", xb_, yb_)
+        xr_out = d["bbox"][2] + 200
+        c.via("via1", xt_, yt_); c.wire("metal2", xt_, yt_, xr_out, yt_)
+        c.wire("metal2", xr_out, yt_, xr_out, y_vss); c.via("via1", xr_out, y_vss)
+        xnode = xb_
+        xso, yso = xr_out, y_vss
     # supplies
-    x_end = d["bbox"][2] + 200
+    x_end = max(d["bbox"][2], xso) + 200
     # vss tap strips only where the TG cells have none (their own strips already hold contacts)
     c.tap_row("psub", bl[2] + 120, bs[0] - 120, y_vss)
     c.tap_row("psub", bs[2] + 120, x_end - 60, y_vss)
@@ -368,7 +406,7 @@ def dut(name, dev, kind):
     c.wire("metal1", xj, y_vdd_s, ps["vdd"][1], y_vdd_s, M1HW)
     if kind == "n":
         c.wire("metal1", xso, yso, xso, y_vss, M1HW)       # source down to vss
-    else:
+    elif kind == "p":
         y_top = max(y_vdd_l, yso + 400)
         c.wire("metal1", xso, yso, xso, y_top, M1HW)       # source up to vdd
         c.wire("metal1", xj, y_vdd_l, xj, y_top, M1HW)
@@ -390,7 +428,7 @@ def dut(name, dev, kind):
         c.port(k, "metal3", (x1 + x2) // 2, y)
     c.port("force", "metal2", pl["a"][1], pl["a"][2])
     c.port("sense", "metal2", ps["a"][1], ps["a"][2])
-    c.port("node", "metal3", (xb_s + xdr) // 2, y_node)
+    c.port("node", "metal3", (xb_s + xnode) // 2, y_node)
     c.port("vss", "metal1", bl[0] + 30, y_vss, "ground")
     c.port("vdd", "metal1", xj, (y_vdd_l + y_vdd_s) // 2, "power")
     return c.save()
@@ -532,58 +570,65 @@ def dlite(name, n1, n2):
     return c.save()
 
 
-def kblock(name):
-    """Loopback switch (tg_l) and the four Kelvin test devices in a row on one vss rail.
+def kblock(name, cells=("dut_n_s", "dut_n_l", "dut_p_s", "dut_p_l"), loopback=True):
+    """Kelvin block: optional loopback switch (tg_l) and Kelvin test devices in a row on one
+    vss rail.
 
     FORCE and SENSE are metal3 buses across the row, at heights clear of the cells' own
-    metal3 (tg_l straps at mid +/- 100, dut node bus at mid - 100): FORCE meets every force
-    line and the loopback's a side, SENSE every sense line and the loopback's b side.
-    vdd rises from each cell on metal1 through the gaps to a rail above the row.
-    Ports: force, sense, lb, lb_b, n0..n3, en0..en3, en0_b..en3_b, vdd, vss.
+    metal3 (tg_l straps at mid +/- 100, dut node bus at mid - 100, and >= 0.28 um from via
+    pads on the same lines): FORCE meets every force line (and the loopback's a side),
+    SENSE every sense line (and the loopback's b side). vdd rises from each cell on metal1
+    through the gaps to a rail above the row.
+    Ports: force, sense, [lb, lb_b,] n0.., en0.., en0_b.., vdd, vss.
     """
     c = Cell(name)
     GAP = 400
-    lb, blb = c.sub("tg_l", 0, 0, "XLB")
-    y_vss = lb["vss"][2]
-    mid = lb["a"][2]                     # tg_l column midpoint
-    y_F = mid + 322                      # between the a-strap (mid+100) and the PMOS pads
-    y_S = mid - 288                      # below the b-strap/node bus (mid-100), on the sense lines,
-                                         # >= 0.28 um above the NMOS S/D via pads (no notch)
-    x = blb[2] + GAP
+    first = None
+    x = 0
+    if loopback:
+        lb, blb = c.sub("tg_l", 0, 0, "XLB")
+        first, x = (lb, blb), blb[2] + GAP
+        mid = lb["a"][2]                     # tg_l column midpoint
     duts = []
-    for i, cell in enumerate(("dut_n_s", "dut_n_l", "dut_p_s", "dut_p_l")):
+    for i, cell in enumerate(cells):
         b0 = cell_bbox(cell)
         p_, b_ = c.sub(cell, x - b0[0], 0, f"XD{i}")
         duts.append((p_, b_))
         x = b_[2] + GAP
+    if not loopback:
+        first = duts[0]
+        mid = first[0]["force"][2]           # the dut's force line = its tg_l column midpoint
+    y_vss = first[0]["vss"][2]
+    y_F = mid + 322                      # between the a-strap (mid+100) and the PMOS pads
+    y_S = mid - 288                      # below the b-strap/node bus (mid-100), on the sense lines,
+                                         # >= 0.28 um above the NMOS S/D via pads (no notch)
     x_end = x - GAP
-    # buses
-    c.via("via2", lb["a"][1], y_F); c.via("via2", lb["b"][1], y_S)
+    if loopback:
+        c.via("via2", lb["a"][1], y_F); c.via("via2", lb["b"][1], y_S)
     for p_, _ in duts:
         c.via("via2", p_["force"][1], y_F)
         c.via("via2", p_["sense"][1], y_S)
-    x0 = blb[0] - 200
+    x0 = first[1][0] - 200
     c.wire("metal3", x0, y_F, x_end, y_F)
     c.wire("metal3", x0, y_S, x_end, y_S)
-    # vss: one rail under the row
-    c.wire("metal1", blb[0], y_vss, x_end, y_vss, M1HW)
-    # vdd: rail above the tallest cell, fed from each cell
-    y_top = max(b[3] for _, b in duts + [(None, blb)]) + 300
-    c.wire("metal1", lb["vdd"][1], lb["vdd"][2], lb["vdd"][1], y_top, M1HW)
-    for p_, _ in duts:
-        c.wire("metal1", p_["vdd"][1], p_["vdd"][2], p_["vdd"][1], y_top, M1HW)
-    c.wire("metal1", lb["vdd"][1], y_top, duts[-1][0]["vdd"][1], y_top, M1HW)
-    # ports
+    c.wire("metal1", first[1][0], y_vss, x_end, y_vss, M1HW)
+    y_top = max(b[3] for _, b in duts + [first]) + 300
+    feeds = ([first[0]["vdd"]] if loopback else []) + [p_["vdd"] for p_, _ in duts]
+    for _, xv, yv in feeds:
+        c.wire("metal1", xv, yv, xv, y_top, M1HW)
+    c.wire("metal1", feeds[0][1], y_top, feeds[-1][1], y_top, M1HW)
+    # force and sense ports at different x: a block above them rises on metal4 from each
     c.port("force", "metal3", x0 + 60, y_F)
-    c.port("sense", "metal3", x0 + 60, y_S)
-    c.port("lb", "metal2", lb["en"][1], lb["en"][2])
-    c.port("lb_b", "metal2", lb["en_b"][1], lb["en_b"][2])
+    c.port("sense", "metal3", x0 + 260, y_S)
+    if loopback:
+        c.port("lb", "metal2", lb["en"][1], lb["en"][2])
+        c.port("lb_b", "metal2", lb["en_b"][1], lb["en_b"][2])
     for i, (p_, _) in enumerate(duts):
         c.port(f"n{i}", "metal3", p_["node"][1], p_["node"][2])
         c.port(f"en{i}", "metal3", p_["en"][1], p_["en"][2])
         c.port(f"en{i}_b", "metal3", p_["en_b"][1], p_["en_b"][2])
-    c.port("vdd", "metal1", lb["vdd"][1], y_top, "power")
-    c.port("vss", "metal1", blb[0] + 30, y_vss, "ground")
+    c.port("vdd", "metal1", feeds[0][1], y_top, "power")
+    c.port("vss", "metal1", first[1][0] + 30, y_vss, "ground")
     return c.save()
 
 
@@ -787,6 +832,8 @@ CELLDEFS = {
     "mom_x2": (lambda: mom_array("mom_x2", 2), None, {}),
     "mom_x4": (lambda: mom_array("mom_x4", 4), None, {}),
     "kblock": (lambda: kblock("kblock"), "kelvin", {}),
+    "kblock2": (lambda: kblock("kblock2", ("dut_n_m", "dut_n_m", "dut_p_m", "dut_p_m", "dut_q", "dut_r"),
+                               loopback=False), "devarray2", {}),
     "cim4": (lambda: cim4("cim4"), "cim4", {}),
     "ret4": (lambda: ret4("ret4"), "ret4", {}),
     "dl0": (lambda: dlite("dl0", 1, 1), "dlite_sf", {}),
@@ -797,6 +844,10 @@ CELLDEFS = {
     "dut_n_l": (lambda: dut("dut_n_l", "n_10_1", "n"), "dut_n", {"w": "10u", "l": "1u"}),
     "dut_p_s": (lambda: dut("dut_p_s", "p_1_028", "p"), "dut_p", {"w": "1u", "l": "0.28u"}),
     "dut_p_l": (lambda: dut("dut_p_l", "p_10_1", "p"), "dut_p", {"w": "10u", "l": "1u"}),
+    "dut_n_m": (lambda: dut("dut_n_m", "n_2_1d", "n"), "dut_n", {"w": "2u", "l": "1u"}),
+    "dut_p_m": (lambda: dut("dut_p_m", "p_2_1d", "p"), "dut_p", {"w": "2u", "l": "1u"}),
+    "dut_q": (lambda: dut("dut_q", "q_pnp10", "q"), "dut_q", {}),
+    "dut_r": (lambda: dut("dut_r", "r_pp20", "r"), "dut_r", {"rl": "20u"}),
 }
 
 
@@ -808,6 +859,13 @@ def run_magic(tcl_lines, log):
                        cwd=HERE / "gen", capture_output=True, text=True)
     (CELLS / f"{log}.log").write_text(p.stdout + p.stderr)
     return p.stdout + p.stderr
+
+
+# Magic DRC messages that are known artifacts of PDK fixed cells, accepted only in the cells
+# listed. The GF180 vertical PNP (pnp_10p00x10p00_0) draws its base well on the `nbase`
+# layer, which Magic's DRC does not count as n-well but its GDS output writes as NWELL; the
+# foundry KLayout deck in TT's precheck is the authority for this.
+DRC_ALLOW = {"P-diffusion and N-ohmic must be over N-well or deep N-well": ("dut_q", "kblock2")}
 
 
 def check(name):
@@ -824,7 +882,18 @@ def check(name):
                      f"ext2spice -p {CELLS} -o {CELLS}/{name}_ext.spice {name}"], f"{name}_check")
     drc = re.findall(r"DRC_COUNT (.*)", out)
     whys = re.findall(r"DRC_WHY (.*)", out)
-    return drc, whys
+    # whys alternate: message, then its error boxes. Drop allow-listed messages (with their
+    # boxes) for the cells they apply to, and count the remaining error boxes.
+    kept, n_kept, n_allowed = [], 0, 0
+    for msg, boxes in zip(whys[0::2], whys[1::2]):
+        n = len(re.findall(r"\{", boxes))
+        if msg in DRC_ALLOW and name in DRC_ALLOW[msg]:
+            n_allowed += n
+        else:
+            kept += [msg, boxes]; n_kept += n
+    if n_allowed:
+        drc = [f"{n_kept} ({n_allowed} allow-listed PDK-cell artifact boxes ignored)"]
+    return drc, kept
 
 
 def pex(name):
@@ -852,6 +921,14 @@ def capacitance(name):
     return {k: round(v, 1) for k, v in out.items()}
 
 
+def fix_pnp_name(path):
+    """Magic's extraction names every GF180 vertical PNP pnp_10p00x00p42 (its device rules
+    don't tell the emitter sizes apart). The only PNP drawn in this design is the 10 x 10 um
+    fixed cell, so the extracted netlist is renamed before LVS; counts and nets still match."""
+    p = Path(path)
+    p.write_text(p.read_text().replace("pnp_10p00x00p42", "pnp_10p00x10p00"))
+
+
 def lvs(name, subckt, params):
     """netgen LVS of cells/<name>_ext.spice against sim subckt `subckt` with `params`.
 
@@ -862,6 +939,7 @@ def lvs(name, subckt, params):
     sch.write_text(schematic(subckt, params, name))
     setup = Path(os.environ["PDK_ROOT"]) / "gf180mcuD/libs.tech/netgen/gf180mcuD_setup.tcl"
     tcl = CELLS / f"{name}_lvs.tcl"
+    fix_pnp_name(CELLS / f"{name}_ext.spice")
     tcl.write_text(f'lvs "{CELLS}/{name}_ext.spice {name}" "{sch} {name}" {setup} {CELLS}/{name}_lvs.out\nquit\n')
     p = subprocess.run(["netgen", "-batch", "source", str(tcl)], capture_output=True, text=True)
     res = re.findall(r"Final result: (.*)", (CELLS / f"{name}_lvs.out").read_text())
@@ -902,6 +980,9 @@ def schematic(subckt, params, name):
                 w, l = ev(kv.get("w", "1u"), e), ev(kv.get("l", "0.28u"), e)
                 model = "nfet_03v3" if cell == "nmos3" else "pfet_03v3"
                 out.append(f"X{prefix}{t[0]} {' '.join(nets)} {model} w={w} l={l}")
+            elif cell in ("pnp_10p00x10p00", "ppolyf_u"):
+                params = " ".join(f"{k}={ev(v, e)}" for k, v in kv.items())
+                out.append(f"X{prefix}{t[0]} {' '.join(nets)} {cell} {params}".rstrip())
             elif t[0][0] in "Cc":
                 continue  # capacitors are drawn as MOM structures, checked separately
             else:
