@@ -35,7 +35,7 @@ MACRO tt_um_hal000h_analog_char
   PIN ua[0]
     DIRECTION INOUT ;
     USE SIGNAL ;
-    ANTENNADIFFAREA 61.223099 ;
+    ANTENNADIFFAREA 65.446297 ;
     PORT
       LAYER Metal4 ;
         RECT 325.820 0.000 328.820 1.000 ;
@@ -44,7 +44,7 @@ MACRO tt_um_hal000h_analog_char
   PIN ua[1]
     DIRECTION INOUT ;
     USE SIGNAL ;
-    ANTENNADIFFAREA 45.512798 ;
+    ANTENNADIFFAREA 71.629601 ;
     PORT
       LAYER Metal4 ;
         RECT 282.140 0.000 285.140 1.000 ;
@@ -101,7 +101,7 @@ MACRO tt_um_hal000h_analog_char
   PIN ui_in[0]
     DIRECTION INPUT ;
     USE SIGNAL ;
-    ANTENNAGATEAREA 3.195000 ;
+    ANTENNAGATEAREA 4.297000 ;
     PORT
       LAYER Metal4 ;
         RECT 316.530 324.360 316.830 325.360 ;
@@ -110,7 +110,7 @@ MACRO tt_um_hal000h_analog_char
   PIN ui_in[1]
     DIRECTION INPUT ;
     USE SIGNAL ;
-    ANTENNAGATEAREA 3.195000 ;
+    ANTENNAGATEAREA 3.690500 ;
     PORT
       LAYER Metal4 ;
         RECT 309.250 324.360 309.550 325.360 ;
@@ -119,7 +119,7 @@ MACRO tt_um_hal000h_analog_char
   PIN ui_in[2]
     DIRECTION INPUT ;
     USE SIGNAL ;
-    ANTENNAGATEAREA 1.597500 ;
+    ANTENNAGATEAREA 2.093000 ;
     PORT
       LAYER Metal4 ;
         RECT 301.970 324.360 302.270 325.360 ;
@@ -128,7 +128,7 @@ MACRO tt_um_hal000h_analog_char
   PIN ui_in[3]
     DIRECTION INPUT ;
     USE SIGNAL ;
-    ANTENNAGATEAREA 2.140000 ;
+    ANTENNAGATEAREA 4.233000 ;
     PORT
       LAYER Metal4 ;
         RECT 294.690 324.360 294.990 325.360 ;
@@ -137,7 +137,7 @@ MACRO tt_um_hal000h_analog_char
   PIN ui_in[4]
     DIRECTION INPUT ;
     USE SIGNAL ;
-    ANTENNAGATEAREA 2.140000 ;
+    ANTENNAGATEAREA 4.233000 ;
     PORT
       LAYER Metal4 ;
         RECT 287.410 324.360 287.710 325.360 ;
@@ -146,7 +146,7 @@ MACRO tt_um_hal000h_analog_char
   PIN ui_in[5]
     DIRECTION INPUT ;
     USE SIGNAL ;
-    ANTENNAGATEAREA 2.595000 ;
+    ANTENNAGATEAREA 4.671000 ;
     PORT
       LAYER Metal4 ;
         RECT 280.130 324.360 280.430 325.360 ;
@@ -182,7 +182,7 @@ MACRO tt_um_hal000h_analog_char
   PIN uio_in[1]
     DIRECTION INPUT ;
     USE SIGNAL ;
-    ANTENNAGATEAREA 0.519000 ;
+    ANTENNAGATEAREA 1.621000 ;
     PORT
       LAYER Metal4 ;
         RECT 251.010 324.360 251.310 325.360 ;
@@ -490,13 +490,13 @@ MACRO tt_um_hal000h_analog_char
       LAYER Pwell ;
         RECT 0.130 299.250 346.510 301.440 ;
       LAYER Nwell ;
-        RECT 0.130 208.980 346.510 299.250 ;
+        RECT 0.130 193.410 346.510 299.250 ;
       LAYER Metal1 ;
-        RECT 0.560 184.495 346.080 325.010 ;
+        RECT 0.560 168.925 346.080 325.010 ;
       LAYER Metal2 ;
-        RECT 2.920 184.495 327.390 325.070 ;
+        RECT 2.920 168.925 334.870 325.070 ;
       LAYER Metal3 ;
-        RECT 2.840 184.495 327.510 325.020 ;
+        RECT 2.840 168.925 334.870 325.020 ;
       LAYER Metal4 ;
         RECT 2.440 324.060 32.310 325.360 ;
         RECT 33.210 324.060 39.590 325.360 ;

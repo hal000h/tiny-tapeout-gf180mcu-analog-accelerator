@@ -11,7 +11,9 @@ Two analog pins are used: **FORCE** (`ua[0]`, driven by the instrument) and **SE
 | 2 | Test transistors | `SEL` (`ui[4:3]`) picks a diode-connected device, Kelvin-connected: FORCE carries the current, SENSE measures the voltage |
 | 3 | Charge sharing | `SEL` picks one of four sample/share cells; `SAMPLE` and `SHARE` (`ui[5]`, `ui[6]`) drive its switches |
 | 4 | Dot product | Four capacitor units charged from FORCE where X[i] AND W[i], then shared; read via a follower on SENSE |
-| 5–7 | Idle | As MODE 0 |
+| 5 | Idle | As MODE 0 |
+| 6 (`uio[1]` = 0) | Retention cells | `SEL` picks one of four hold cells; SAMPLE drives its switch, and its own follower drives SENSE |
+| 7 | Idle | As MODE 0 |
 
 **Charge-sharing cells (MODE 3).** Each cell has a sample switch (FORCE to C1), a share switch (C1 to C2), and a PMOS source follower that buffers C2 onto SENSE. The follower's body is tied to its source, and it needs an external pull-up on SENSE. C1 and C2 are metal-oxide-metal (MOM) finger capacitors on Metal1–Metal4, built from identical ~238 fF unit cells, so each ratio is set by unit count:
 
@@ -25,6 +27,15 @@ Two analog pins are used: **FORCE** (`ua[0]`, driven by the instrument) and **SE
 There is no reset transistor. C1 and C2 are reset by driving FORCE to 0 V with SAMPLE and SHARE both on.
 
 **Dot product (MODE 4).** Four identical MOM units (about 238 fF each). The inputs are X[3:0] (`ui[7]`, `uio[1..3]`) and W[3:0] (`uio[4..7]`). The decoder closes unit i's sample switch only when SAMPLE is on and X[i] AND W[i] (or SHARE is also on, for reset). SHARE then joins the four units, and a PMOS follower reads them. The result is V ≈ V_FORCE × S / 4, where S = Σ X[i]·W[i].
+
+**Retention cells (MODE 6, `uio[1]` = 0).** Four hold cells, each a ~238 fF MOM unit with its own follower. They are charged from FORCE through different switches, so their hold droop compares the switches' leakage:
+
+| SEL | Switch |
+|---|---|
+| 0 | Minimum-length transmission gate (1/2 µm, L = 0.28 µm) |
+| 1 | Long-channel transmission gate (L = 1 µm) |
+| 2 | Two minimum-length transmission gates in series |
+| 3 | NMOS-only switch; can't pass the top ~0.7 V |
 
 **Test transistors (MODE 2).** All are 3.3 V devices, diode-connected:
 
@@ -82,6 +93,22 @@ Post-layout simulation, FORCE = 1 V, across corners and −40 to 85 °C:
 - step 243.6–244.9 mV per unit of S;
 - non-linearity under 0.7 mV;
 - constant offset of +16 to +20 mV (from coupling onto the shared node; S = 0 measures it).
+
+**Retention cells (MODE 6).** Set `uio[1]` = 0, choose `SEL`, and use the 330 kΩ pull-up on SENSE.
+1. **Sample:** FORCE = V_in (keep it below about 2.4 V), SAMPLE = 1, then SAMPLE = 0.
+2. **Park:** move FORCE to a chosen voltage V_park and watch SENSE drift over milliseconds to seconds.
+
+An open transmission gate leaks strongly only when one of its transistors sits at V_gs = 0: the NMOS when FORCE is near 0 V, the PMOS when FORCE is near 3.3 V. With FORCE between, only junction leakage remains.
+
+Post-layout simulation, V_in = 1 V. Drift in mV/ms for SEL 0/1/2/3:
+
+| V_park | Typical, 27 °C | Worst corner (85 °C) |
+|---|---|---|
+| 0 V | −0.35 / −0.05 / −0.07 / −0.36 | −189 / −37 / −67 / −191 |
+| 1 V | about 0.01 | about 0.01 |
+| 3.3 V | +0.05 / +0.02 / +0.02 / +0.004 | +75 / +11 / +14 / +9 |
+
+Temperature has a strong effect, so heating the board shows it directly.
 
 **Ring oscillator.** Release `rst_n`, set `uio[0]` = 1, and measure the frequency on `uo[0]` (÷256) or `uo[1]` (÷16384). The oscillator frequency is 256 × f(`uo[0]`). Simulated before layout: 141–337 MHz at 3.3 V across corners and temperatures, so `uo[0]` is about 0.55–1.3 MHz; expect lower on silicon. Sweep VDPWR or temperature to see the oscillator's sensitivity.
 
