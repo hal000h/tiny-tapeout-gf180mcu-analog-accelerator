@@ -1020,9 +1020,16 @@ def check(name):
 
 
 def pex(name):
-    """Extract cells/<name>.mag with parasitic capacitances to cells/<name>_pex.spice."""
+    """Extract cells/<name>.mag with parasitic capacitances to cells/<name>_pex.spice.
+
+    `ext2spice scale off` writes real units. With the default `.option scale=5n` the S/D
+    areas and perimeters came out ~1e12 / 1e6 too small once ngspice applied the scale
+    (checked: ad=33.744n -> 8.4e-25 m^2), i.e. no junction capacitance or leakage, and the
+    option also rescaled every other device in the testbench.
+    """
     run_magic([f"addpath {dv.GEN}", f"addpath {CELLS}", f"load {name}", "select top cell",
                "extract do capacitance", "extract do coupling", "extract all",
+               "ext2spice scale off",
                "ext2spice cthresh 0.01", "ext2spice rthresh 0", "ext2spice hierarchy off",
                "ext2spice subcircuit top on",
                f"ext2spice -o {CELLS}/{name}_pex.spice {name}"], f"{name}_pex")
