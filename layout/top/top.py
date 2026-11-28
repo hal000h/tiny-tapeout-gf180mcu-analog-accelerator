@@ -44,7 +44,7 @@ STRIP_X0 = um(320.4)      # first strip column (right of kblock), one column per
 ROW2 = [("cim4", 8.0), ("ret4", None), ("kblock2", 207.0)]
 NO_METAL4 = {"kblock", "kblock2"}   # blocks the metal4 pad drops (and row-3 columns) may cross
 ROW3 = [("mma8", 8.0), ("dl4", 209.0)]
-ROW4 = [("roc", 8.0)]       # custom ring oscillator; fed like row 3, from channel 4
+ROW4 = [("roc", 8.0), ("sa", 90.0)]   # custom RO, comparator; fed like row 3, from channel 4
 # row-3 nets cross rows 1 and 2 on metal4 columns over the two Kelvin blocks (no metal4 in
 # them), between kblock's force/sense risers and kblock2's right edge
 COL3_X = (um(252.6), um(315.0))
@@ -85,7 +85,10 @@ NETS3 = {
     "h4": ("dl4", "share"), "h4_b": ("dl4", "share_b"),
 }
 # macro pin <-> (row-4 block, port); rco runs the other way, from the RO to the macro's divider
-NETS4 = {"rcen": ("roc", "en"), "rco": ("roc", "out")}
+NETS4 = {"rcen": ("roc", "en"), "rco": ("roc", "out"),
+         "sclk": ("sa", "clk"), "cqp": ("sa", "qp"), "cqn": ("sa", "qn")}
+# block -> (port on FORCE, port on SENSE), rows 3 and 4
+PAD_PORTS = {"mma8": ("vin", "sense"), "dl4": ("vin", "sense"), "sa": ("inp", "inn")}
 
 
 
@@ -113,9 +116,9 @@ def layout_heights():
     under3 = max(B.ports(n)["vss"][2] - B.cell_bbox(n)[1] for n, _ in ROW3)
     track4_top = row3_top - over3 - under3 - um(1.2)
     track4_0 = track4_top - (len(NETS4) - 1) * TRACK_PITCH
-    y_vdd4 = track4_0 - um(0.8)
+    y_sense4, y_force4, y_vdd4 = track4_0 - um(0.8), track4_0 - um(1.6), track4_0 - um(2.4)
     row4_top = y_vdd4 - um(1.0)
-    return dict(TRACK4_0=track4_0, Y_VDD4=y_vdd4, ROW4_TOP=row4_top,
+    return dict(TRACK4_0=track4_0, Y_SENSE4=y_sense4, Y_FORCE4=y_force4, Y_VDD4=y_vdd4, ROW4_TOP=row4_top,
                 TRACK0=track0, Y_SENSE=y_sense, Y_FORCE=y_force, Y_VDD=y_vdd, ROW_TOP=row_top,
                 TRACK2_0=track2_0, Y_SENSE2=y_sense2, Y_FORCE2=y_force2, Y_VDD2=y_vdd2, ROW2_TOP=row2_top,
                 TRACK3_0=track3_0, Y_SENSE3=y_sense3, Y_FORCE3=y_force3, Y_VDD3=y_vdd3, ROW3_TOP=row3_top)
@@ -292,27 +295,44 @@ def build():
         _, xs_, ys_ = p["sense"]
         c.via("via3", xs_, ys_); c.wire("metal4", xs_, ys_, xs_, Y_SENSE3); c.via("via3", xs_, Y_SENSE3)
     # ---- row 4 ----
+    # one vss rail height for the row; the tallest block above it sets it
     blk4 = {}
+    over4 = max(B.cell_bbox(n)[3] - B.ports(n)["vss"][2] for n, _ in ROW4)
+    y_rail4 = ROW4_TOP - over4
     for name, left in ROW4:
         bb = B.cell_bbox(name)
-        p, b = c.sub(name, um(left) - bb[0], ROW4_TOP - bb[3], "X" + name.upper())
+        p, b = c.sub(name, um(left) - bb[0], y_rail4 - B.ports(name)["vss"][2], "X" + name.upper())
         blk4[name] = (p, b)
         assert b[2] < VGND_X - um(1.5), f"{name} reaches the VGND stripe"
         assert b[1] > um(6), f"{name} reaches the bottom of the tile"
+    xl4 = min(b[0] for _, b in blk4.values()); xr4 = max(b[2] for _, b in blk4.values())
+    # vss: a 1 um rail through the row (over each block's own tap rail) to the VGND stripe;
+    # the ring oscillator draws ~0.1-0.6 mA
+    x_vs4 = min(p["vss"][1] for p, _ in blk4.values())
+    c.wire("metal1", x_vs4, y_rail4, VGND_X, y_rail4, 100)
+    for v in ("via1", "via2", "via3"):
+        c.via(v, VGND_X, y_rail4)
+    # vdd: metal3 bus from the VDPWR stripe, a stub up from each block
+    c.wire("metal3", VDPWR_X, Y_VDD4, xr4, Y_VDD4)
+    c.via("via3", VDPWR_X, Y_VDD4)
     for name, (p, b) in blk4.items():
-        # vss: a 1 um rail out to the VGND stripe (the oscillator draws ~0.1-0.3 mA)
-        _, xg, yg = p["vss"]
-        c.wire("metal1", xg, yg, VGND_X, yg, 100)
-        for v in ("via1", "via2", "via3"):
-            c.via(v, VGND_X, yg)
-        # vdd: metal3 bus from the VDPWR stripe, stub up from the block
-        c.wire("metal3", VDPWR_X, Y_VDD4, b[2], Y_VDD4)
-        c.via("via3", VDPWR_X, Y_VDD4)
         leads = [v[1] for k, v in p.items() if k not in ("vdd", "vss")]
         _, xv, yv = p["vdd"]
         xs = pick_stub_x(name, p, b, leads)
         c.wire("metal1", xv, yv, xs, yv, B.M1HW)
         c.via("via1", xs, yv); c.wire("metal2", xs, yv, xs, Y_VDD4); c.via("via2", xs, Y_VDD4)
+    # FORCE4 / SENSE4 for blocks on the pads, tapped from the metal4 drops to ua[0] / ua[1]
+    on_pads = [(n, pb) for n, pb in blk4.items() if n in PAD_PORTS]
+    if on_pads:
+        xb = min(pb[1][0] for _, pb in on_pads)
+        c.via("via3", UA0_X, Y_FORCE4); c.wire("metal3", xb, Y_FORCE4, UA0_X, Y_FORCE4)
+        c.via("via3", UA1_X, Y_SENSE4); c.wire("metal3", xb, Y_SENSE4, UA1_X, Y_SENSE4)
+        for name, (p, b) in on_pads:
+            for port, ybus in zip(PAD_PORTS[name], (Y_FORCE4, Y_SENSE4)):
+                lv, xv, yv = p[port]
+                if lv == "metal2":
+                    c.via("via2", xv, yv)
+                c.via("via3", xv, yv); c.wire("metal4", xv, yv, xv, ybus); c.via("via3", xv, ybus)
     # ---- enables: channel routing ----
     route_enables(c, blk, blk2, blk3, blk4)
     return c
