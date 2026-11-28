@@ -44,6 +44,7 @@ STRIP_X0 = um(320.4)      # first strip column (right of kblock), one column per
 ROW2 = [("cim4", 8.0), ("ret4", None), ("kblock2", 207.0)]
 NO_METAL4 = {"kblock", "kblock2"}   # blocks the metal4 pad drops (and row-3 columns) may cross
 ROW3 = [("mma8", 8.0), ("dl4", 209.0)]
+ROW4 = [("roc", 8.0)]       # custom ring oscillator; fed like row 3, from channel 4
 # row-3 nets cross rows 1 and 2 on metal4 columns over the two Kelvin blocks (no metal4 in
 # them), between kblock's force/sense risers and kblock2's right edge
 COL3_X = (um(252.6), um(315.0))
@@ -83,13 +84,15 @@ NETS3 = {
     "g4": ("dl4", "en"), "a4": ("dl4", "sample"), "a4_b": ("dl4", "sample_b"),
     "h4": ("dl4", "share"), "h4_b": ("dl4", "share_b"),
 }
+# macro pin <-> (row-4 block, port); rco runs the other way, from the RO to the macro's divider
+NETS4 = {"rcen": ("roc", "en"), "rco": ("roc", "out")}
 
 
 
 def layout_heights():
     """y of every channel element from the macro down, sized by the number of nets."""
     y_pin = MACRO_Y + um(0.26)
-    n1 = len(NETS) + len(NETS2) + len(NETS3)    # every net has a main-channel track
+    n1 = len(NETS) + len(NETS2) + len(NETS3) + len(NETS4)   # every net has a main-channel track
     track0 = y_pin - um(0.7) - (n1 - 1) * TRACK_PITCH
     y_sense, y_force, y_vdd = track0 - um(0.8), track0 - um(1.6), track0 - um(2.4)
     row_top = y_vdd - um(1.0)
@@ -106,13 +109,21 @@ def layout_heights():
     track3_0 = track3_top - (len(NETS3) - 1) * TRACK_PITCH
     y_sense3, y_force3, y_vdd3 = track3_0 - um(0.8), track3_0 - um(1.6), track3_0 - um(2.4)
     row3_top = y_vdd3 - um(1.0)
-    return dict(TRACK0=track0, Y_SENSE=y_sense, Y_FORCE=y_force, Y_VDD=y_vdd, ROW_TOP=row_top,
+    over3 = max(B.cell_bbox(n)[3] - B.ports(n)["vss"][2] for n, _ in ROW3)
+    under3 = max(B.ports(n)["vss"][2] - B.cell_bbox(n)[1] for n, _ in ROW3)
+    track4_top = row3_top - over3 - under3 - um(1.2)
+    track4_0 = track4_top - (len(NETS4) - 1) * TRACK_PITCH
+    y_vdd4 = track4_0 - um(0.8)
+    row4_top = y_vdd4 - um(1.0)
+    return dict(TRACK4_0=track4_0, Y_VDD4=y_vdd4, ROW4_TOP=row4_top,
+                TRACK0=track0, Y_SENSE=y_sense, Y_FORCE=y_force, Y_VDD=y_vdd, ROW_TOP=row_top,
                 TRACK2_0=track2_0, Y_SENSE2=y_sense2, Y_FORCE2=y_force2, Y_VDD2=y_vdd2, ROW2_TOP=row2_top,
                 TRACK3_0=track3_0, Y_SENSE3=y_sense3, Y_FORCE3=y_force3, Y_VDD3=y_vdd3, ROW3_TOP=row3_top)
 
 
 globals().update(layout_heights())
-print("floorplan: row1 top %.2f, row2 top %.2f, row3 top %.2f um; main tracks from %.2f, channel 2 from %.2f, "
+print("floorplan: row4 top %.2f um; " % (ROW4_TOP / U), end="")
+print("row1 top %.2f, row2 top %.2f, row3 top %.2f um; main tracks from %.2f, channel 2 from %.2f, "
       "channel 3 from %.2f" % (ROW_TOP / U, ROW2_TOP / U, ROW3_TOP / U, TRACK0 / U, TRACK2_0 / U, TRACK3_0 / U))
 
 
@@ -280,17 +291,40 @@ def build():
         c.via("via3", xv, yv); c.wire("metal4", xv, yv, xv, Y_FORCE3); c.via("via3", xv, Y_FORCE3)
         _, xs_, ys_ = p["sense"]
         c.via("via3", xs_, ys_); c.wire("metal4", xs_, ys_, xs_, Y_SENSE3); c.via("via3", xs_, Y_SENSE3)
+    # ---- row 4 ----
+    blk4 = {}
+    for name, left in ROW4:
+        bb = B.cell_bbox(name)
+        p, b = c.sub(name, um(left) - bb[0], ROW4_TOP - bb[3], "X" + name.upper())
+        blk4[name] = (p, b)
+        assert b[2] < VGND_X - um(1.5), f"{name} reaches the VGND stripe"
+        assert b[1] > um(6), f"{name} reaches the bottom of the tile"
+    for name, (p, b) in blk4.items():
+        # vss: a 1 um rail out to the VGND stripe (the oscillator draws ~0.1-0.3 mA)
+        _, xg, yg = p["vss"]
+        c.wire("metal1", xg, yg, VGND_X, yg, 100)
+        for v in ("via1", "via2", "via3"):
+            c.via(v, VGND_X, yg)
+        # vdd: metal3 bus from the VDPWR stripe, stub up from the block
+        c.wire("metal3", VDPWR_X, Y_VDD4, b[2], Y_VDD4)
+        c.via("via3", VDPWR_X, Y_VDD4)
+        leads = [v[1] for k, v in p.items() if k not in ("vdd", "vss")]
+        _, xv, yv = p["vdd"]
+        xs = pick_stub_x(name, p, b, leads)
+        c.wire("metal1", xv, yv, xs, yv, B.M1HW)
+        c.via("via1", xs, yv); c.wire("metal2", xs, yv, xs, Y_VDD4); c.via("via2", xs, Y_VDD4)
     # ---- enables: channel routing ----
-    route_enables(c, blk, blk2, blk3)
+    route_enables(c, blk, blk2, blk3, blk4)
     return c
 
 
 def pick_stub_x(name, p, b, leads):
-    """x for a block's vdd stub on its vdd rail, >= 0.6 um from every control lead."""
+    """x for a block's vdd stub on its vdd rail, >= 0.7 um from every control lead (the
+    stub's 0.38 um via pads then clear a 0.28 um lead by the 0.28 um metal2 spacing)."""
     _, xv, yv = p["vdd"]
     for dx in range(0, um(12), 20):
         for x in (xv + dx, xv - dx):
-            if all(abs(x - lx) >= um(0.6) for lx in leads) and b[0] + um(0.5) < x < b[2] - um(0.5):
+            if all(abs(x - lx) >= um(0.7) for lx in leads) and b[0] + um(0.5) < x < b[2] - um(0.5):
                 return x
     raise RuntimeError(f"no vdd stub position in {name}")
 
@@ -319,7 +353,7 @@ def col3_positions(blk, blk2, pins, n):
     return cols
 
 
-def route_enables(c, blk, blk2, blk3):
+def route_enables(c, blk, blk2, blk3, blk4):
     """Main channel: one metal3 track per net. Row-1 nets drop straight to their block;
     row-2 nets run east to their own strip column, down on metal2 to a channel-2 track,
     then west to their block; row-3 nets run to their own metal4 column over the Kelvin
@@ -337,9 +371,12 @@ def route_enables(c, blk, blk2, blk3):
     for n, (bname, port) in NETS2.items():
         layer, xt, yt = blk2[bname][0][port]
         nets.append((n, pins[n], strip[n], (xt, yt, layer)))
-    col = dict(zip(NETS3, col3_positions(blk, blk2, pins, len(NETS3))))
+    col = dict(zip(list(NETS3) + list(NETS4), col3_positions(blk, blk2, pins, len(NETS3) + len(NETS4))))
     for n, (bname, port) in NETS3.items():
         layer, xt, yt = blk3[bname][0][port]
+        nets.append((n, pins[n], col[n], (xt, yt, layer)))
+    for n, (bname, port) in NETS4.items():
+        layer, xt, yt = blk4[bname][0][port]
         nets.append((n, pins[n], col[n], (xt, yt, layer)))
     # vertical constraints in the main channel: a net whose drop column (or strip column)
     # is near another net's pin column must take a lower track
@@ -348,7 +385,7 @@ def route_enables(c, blk, blk2, blk3):
     for a, xpa, *_ in nets:
         for b_, _, xeb, _ in nets:
             # (a row-3 net leaves its track on metal4: no metal2 below it to collide with)
-            if a != b_ and b_ not in NETS3 and abs(xpa - xeb) < D:
+            if a != b_ and b_ not in NETS3 and b_ not in NETS4 and abs(xpa - xeb) < D:
                 below[a].add(b_)
     order, seen, temp = [], set(), set()
     def visit(n):
@@ -367,6 +404,9 @@ def route_enables(c, blk, blk2, blk3):
     track3 = {n: TRACK3_0 + i * TRACK_PITCH for i, n in enumerate(NETS3)}
     row2_bottom = min(b[1] for _, b in blk2.values())
     assert max(track3.values()) + um(0.6) < row2_bottom, "channel 3 too small"
+    track4 = {n: TRACK4_0 + i * TRACK_PITCH for i, n in enumerate(NETS4)}
+    row3_bottom = min(b[1] for _, b in blk3.values())
+    assert max(track4.values()) + um(0.6) < row3_bottom, "channel 4 too small"
 
     def drop(xfrom, y, target):
         """Metal4 antenna hop next to the drop, then metal2 down to the port."""
@@ -392,9 +432,9 @@ def route_enables(c, blk, blk2, blk3):
             print(f"  {n}: pin {abs(xp - xt) / U:.2f} um from its target, metal2 jog")
             continue
         c.wire("metal2", xp, y_pin, xp, y); c.via("via2", xp, y)
-        if n in NETS3:
+        if n in NETS3 or n in NETS4:
             c.wire("metal3", xp, y, xe, y); c.via("via3", xe, y)
-            y3 = track3[n]
+            y3 = track3[n] if n in NETS3 else track4[n]
             c.wire("metal4", xe, y, xe, y3); c.via("via3", xe, y3)
             drop(xe, y3, target)
         elif n in NETS2:
@@ -406,7 +446,7 @@ def route_enables(c, blk, blk2, blk3):
             drop(xp, y, target)
     print(f"routed {len(nets)} enables: main tracks {TRACK0/U:.2f}-{max(track.values())/U:.2f} um, "
           f"channel 2 {TRACK2_0/U:.2f}-{max(track2.values())/U:.2f} um, "
-          f"channel 3 {TRACK3_0/U:.2f}-{max(track3.values())/U:.2f} um, "
+          f"channel 3 {TRACK3_0/U:.2f}-{max(track3.values())/U:.2f} um, channel 4 {TRACK4_0/U:.2f} um, "
           f"row-3 columns {min(col.values())/U:.2f}-{max(col.values())/U:.2f} um")
 
 
