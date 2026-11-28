@@ -43,7 +43,7 @@ UA0_X, UA1_X = um(327.32), um(283.64)
 STRIP_X0 = um(320.4)      # first strip column (right of kblock), one column per row-2 net
 ROW2 = [("cim4", 8.0), ("ret4", None), ("kblock2", 207.0)]
 NO_METAL4 = {"kblock", "kblock2"}   # blocks the metal4 pad drops (and row-3 columns) may cross
-ROW3 = [("mma8", 8.0)]
+ROW3 = [("mma8", 8.0), ("dl4", 209.0)]
 # row-3 nets cross rows 1 and 2 on metal4 columns over the two Kelvin blocks (no metal4 in
 # them), between kblock's force/sense risers and kblock2's right edge
 COL3_X = (um(252.6), um(315.0))
@@ -80,6 +80,8 @@ NETS3 = {
     "ma": ("mma8", "sa"), "ma_b": ("mma8", "sa_b"), "men": ("mma8", "en"),
     **{f"mh{k}": ("mma8", f"h{k}") for k in range(8)},
     **{f"mh{k}_b": ("mma8", f"h{k}_b") for k in range(8)},
+    "g4": ("dl4", "en"), "a4": ("dl4", "sample"), "a4_b": ("dl4", "sample_b"),
+    "h4": ("dl4", "share"), "h4_b": ("dl4", "share_b"),
 }
 
 
@@ -241,18 +243,22 @@ def build():
         _, xs_, ys_ = p["sense"]
         c.via("via3", xs_, ys_); c.wire("metal4", xs_, ys_, xs_, Y_SENSE2); c.via("via3", xs_, Y_SENSE2)
     # ---- row 3 ----
+    # row-3 blocks share one vss rail height; the row's tallest block above it sets it
     blk3 = {}
+    over3 = max(B.cell_bbox(n)[3] - B.ports(n)["vss"][2] for n, _ in ROW3)
+    y_rail3 = ROW3_TOP - over3
     for name, left in ROW3:
         bb = B.cell_bbox(name)
-        p, b = c.sub(name, um(left) - bb[0], ROW3_TOP - bb[3], "X" + name.upper())
+        p, b = c.sub(name, um(left) - bb[0], y_rail3 - B.ports(name)["vss"][2], "X" + name.upper())
         blk3[name] = (p, b)
-        assert b[2] < VGND_X - um(1.5), f"{name} reaches the VGND stripe"
+        assert not (b[0] < VGND_X + um(1.5) and b[2] > VGND_X - um(1.5)), f"{name} overlaps the VGND stripe"
+        assert b[2] < UA1_X - um(2), f"{name} reaches the ua[1] drop"
         assert b[1] > um(6), f"{name} reaches the bottom of the tile"
     xr3 = max(b[2] for _, b in blk3.values())
     xl3 = min(b[0] for _, b in blk3.values())
     # vss: rail out to the VGND stripe
     y_vss3 = next(iter(blk3.values()))[0]["vss"][2]
-    c.wire("metal1", xl3, y_vss3, VGND_X, y_vss3, B.M1HW)
+    c.wire("metal1", xl3, y_vss3, max(xr3, VGND_X), y_vss3, B.M1HW)
     for v in ("via1", "via2", "via3"):
         c.via(v, VGND_X, y_vss3)
     # vdd: metal3 bus from the VDPWR stripe, stubs up from each block
@@ -268,7 +274,9 @@ def build():
     c.via("via3", UA0_X, Y_FORCE3); c.wire("metal3", xl3, Y_FORCE3, UA0_X, Y_FORCE3)
     c.via("via3", UA1_X, Y_SENSE3); c.wire("metal3", xl3, Y_SENSE3, UA1_X, Y_SENSE3)
     for name, (p, b) in blk3.items():
-        _, xv, yv = p["vin"]
+        lv, xv, yv = p["vin"]
+        if lv == "metal2":
+            c.via("via2", xv, yv)
         c.via("via3", xv, yv); c.wire("metal4", xv, yv, xv, Y_FORCE3); c.via("via3", xv, Y_FORCE3)
         _, xs_, ys_ = p["sense"]
         c.via("via3", xs_, ys_); c.wire("metal4", xs_, ys_, xs_, Y_SENSE3); c.via("via3", xs_, Y_SENSE3)
