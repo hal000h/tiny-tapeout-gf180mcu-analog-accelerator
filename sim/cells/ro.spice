@@ -41,3 +41,55 @@ XB s30 out vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__buf_2
 XF qb rst_n clk q vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__dffrnq_1
 XI q qb vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
 .ends
+
+* Custom ring oscillator from drawn 3.3 V transistors (layout/analog roc), the same topology
+* as `ro` (NAND2 enable stage + 30 inverters = 31 inversions): NMOS 1/0.28 um, PMOS
+* 2/0.28 um. A two-inverter buffer (the second 2x) drives the long wire to the macro.
+.subckt inv_c a y vdd vss wn=1u wp=2u
+XN y a vss vss nmos3 w={wn} l=0.28u
+XP y a vdd vdd pmos3 w={wp} l=0.28u
+.ends
+
+* NAND2: a (ring input) on the NMOS next to the output, b (enable) on the one to vss.
+.subckt nand_c a b y vdd vss
+XNA y a m vss nmos3 w=1u l=0.28u
+XNB m b vss vss nmos3 w=1u l=0.28u
+XPA y a vdd vdd pmos3 w=2u l=0.28u
+XPB y b vdd vdd pmos3 w=2u l=0.28u
+.ends
+
+.subckt ro_c en out vdd vss
+XEN s30 en s0 vdd vss nand_c
+XI1 s0 s1 vdd vss inv_c
+XI2 s1 s2 vdd vss inv_c
+XI3 s2 s3 vdd vss inv_c
+XI4 s3 s4 vdd vss inv_c
+XI5 s4 s5 vdd vss inv_c
+XI6 s5 s6 vdd vss inv_c
+XI7 s6 s7 vdd vss inv_c
+XI8 s7 s8 vdd vss inv_c
+XI9 s8 s9 vdd vss inv_c
+XI10 s9 s10 vdd vss inv_c
+XI11 s10 s11 vdd vss inv_c
+XI12 s11 s12 vdd vss inv_c
+XI13 s12 s13 vdd vss inv_c
+XI14 s13 s14 vdd vss inv_c
+XI15 s14 s15 vdd vss inv_c
+XI16 s15 s16 vdd vss inv_c
+XI17 s16 s17 vdd vss inv_c
+XI18 s17 s18 vdd vss inv_c
+XI19 s18 s19 vdd vss inv_c
+XI20 s19 s20 vdd vss inv_c
+XI21 s20 s21 vdd vss inv_c
+XI22 s21 s22 vdd vss inv_c
+XI23 s22 s23 vdd vss inv_c
+XI24 s23 s24 vdd vss inv_c
+XI25 s24 s25 vdd vss inv_c
+XI26 s25 s26 vdd vss inv_c
+XI27 s26 s27 vdd vss inv_c
+XI28 s27 s28 vdd vss inv_c
+XI29 s28 s29 vdd vss inv_c
+XI30 s29 s30 vdd vss inv_c
+XB1 s30 b1 vdd vss inv_c
+XB2 b1 out vdd vss inv_c wn=2u wp=4u
+.ends

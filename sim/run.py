@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run sim/tb testbenches across gf180mcuD corners and temperatures.
 
-Usage: python run.py {ron,dlite,sf,devs,ro,top,top_ro,cim,ret,devs2,mma,dlmos} [--quick] [--corners ff,ss] [--temps 27,85] [--no-run]
+Usage: python run.py {ron,dlite,sf,devs,ro,top,top_ro,cim,ret,devs2,mma,dlmos,roc} [--quick] [--corners ff,ss] [--temps 27,85] [--no-run]
 Writes raw ngspice logs to sim/work/ and CSV/PNG results to sim/results/.
 --quick runs only the typical corner at 27 C; --corners/--temps pick a subset;
 --no-run re-analyses the logs already in work/ without simulating.
@@ -54,7 +54,7 @@ def run(tb: str, corner: str, temp: int) -> tuple[str, int, Path, str]:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("tb", choices=["ron", "dlite", "sf", "devs", "ro", "top", "top_ro", "cim", "ret", "devs2", "mma", "dlmos"])
+    ap.add_argument("tb", choices=["ron", "dlite", "sf", "devs", "ro", "top", "top_ro", "cim", "ret", "devs2", "mma", "dlmos", "roc"])
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--corners", default=",".join(CORNERS))
     ap.add_argument("--temps", default=",".join(map(str, TEMPS)))

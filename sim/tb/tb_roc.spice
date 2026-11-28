@@ -1,0 +1,28 @@
+* Custom-transistor ring oscillator: frequency and supply current vs VDD, with two
+* divider stages as load (the macro's divider continues off-cell).
+.include header.spice
+VDD vdd 0 {vdd}
+VEN en 0 pwl(0 0 5n 0 5.1n {vdd})
+VRST rst_n 0 pwl(0 0 2n 0 2.1n {vdd})
+XRO en out vdd 0 ro_c
+CW out 0 100f
+XD1 out rst_n q1 q1b vdd 0 div2
+XD2 q1b rst_n q2 q2b vdd 0 div2
+.control
+foreach vv 3.0 3.3 3.6
+  alterparam vdd = $vv
+  reset
+  tran 5p 600n
+  let vth = $vv / 2
+  meas tran t0 when v(out)=vth rise=5
+  meas tran t1 when v(out)=vth rise=25
+  meas tran u0 when v(q2)=vth rise=2
+  meas tran u1 when v(q2)=vth rise=6
+  meas tran iavg avg i(VDD) from=200n to=600n
+  let f_ro = 20 / (t1 - t0)
+  let f_q2 = 4 / (u1 - u0)
+  let ratio = f_ro / f_q2
+  echo "RESULT vdd=$vv f_ro=$&f_ro f_q2=$&f_q2 ratio=$&ratio iavg=$&iavg"
+end
+.endc
+.end

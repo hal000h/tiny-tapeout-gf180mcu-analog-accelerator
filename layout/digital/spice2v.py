@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Generate structural Verilog for the digital macro from the simulated SPICE netlists.
 
-The macro holds the decoders (MODE, dot product), ring oscillator + divider and tie-low cells, flattened to
+The macro holds the decoders, the std-cell ring oscillator + divider, the custom RO's divider
+and tie-low cells, flattened to
 gf180mcu_fd_sc_mcu7t5v0 instances, so the layout matches what sim/ simulated.
 Usage: python spice2v.py > dig.v          (structural Verilog for OpenROAD)
        python spice2v.py --spice > dig.spice  (LVS schematic, plain pin names, VDPWR/VGND ports)
@@ -65,7 +66,7 @@ def main():
     for t in top_body:
         args = [a for a in t[1:] if "=" not in a]
         cell, nets = args[-1], args[:-1]
-        if cell in ("decoder", "mcdec", "cimdec", "retdec", "devdec2", "mmdec", "ro_div"):
+        if cell in ("decoder", "mcdec", "cimdec", "retdec", "devdec2", "mmdec", "ro_div", "rosel", "cdiv"):
             flatten(cell, dict(zip(defs[cell][0], nets)), defs, t[0] + "_", insts)
         elif cell == SC + "tiel":
             insts.append(("tiel", t[0], {"ZN": nets[0]}))
@@ -77,8 +78,10 @@ def main():
                + defs["cimdec"][0][13:-2]                                  # cf0 .. cen
                + defs["retdec"][0][7:-2]                                   # s0o .. e3
                + defs["devdec2"][0][6:-2]                                  # q0 .. q5_b
-               + defs["mmdec"][0][10:-2])                                  # ma .. men
-    ins = [p for p in tt_pins if p.startswith(("ui_in", "uio_in")) or p == "rst_n"]
+               + defs["mmdec"][0][10:-2]                                   # ma .. men
+               + defs["rosel"][0][3:4])                                    # rcen (custom RO enable)
+    # inputs: TT pins, plus the custom RO's output arriving from the analog area
+    ins = [p for p in tt_pins if p.startswith(("ui_in", "uio_in")) or p == "rst_n"] + ["rco"]
     outs = [p for p in tt_pins if p not in ins] + dec_out
     if "--spice" in sys.argv:
         lib = SIM.parents[1] / "layout"  # noqa: F841  (kept for symmetry with the Verilog path)

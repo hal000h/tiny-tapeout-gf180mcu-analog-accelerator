@@ -5,7 +5,8 @@
 * (SEL picks), 6 with uio[1] = 1: MOM mismatch array (unit = uio[2], SEL; uio[3] = all), 7 idle. ui[4:3] = SEL: device in MODE 2, D-lite variant in MODE 3
 * (uio[1] = 1 in MODE 3: the MOS-capacitor cell at SEL = 0).
 * ui[5] = SAMPLE, ui[6] = SHARE (act only on the selected variant in MODE 3), ui[7] spare.
-* uio[0] = RO_EN (all uio are inputs). uo[0] = RO / 2^8, uo[1] = RO / 2^14.
+* uio[0] = RO_EN (all uio are inputs); ui[7] = 0: std-cell RO, uo[0] = RO / 2^8, uo[1] = RO / 2^14;
+* ui[7] = 1: custom-transistor RO, uo[3] = RO / 2^8.
 * Unused outputs use tie-low cells.
 
 * Mode / select decoder from std cells. Each analog switch gets en and en_b.
@@ -214,6 +215,27 @@ XO8 q8 o8 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__buf_2
 XO14 q14 o14 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__buf_2
 .ends
 
+* Ring-oscillator select: RO_EN (uio[0]) runs the std-cell RO when ui[7] = 0 and the custom
+* RO when ui[7] = 1, never both (two rings on one supply could pull each other).
+.subckt rosel en sel ren rcen vdd vss
+XIs sel sel_n vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XR en sel_n ren vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+XC en sel rcen vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+.ends
+
+* Divider for the custom RO (its output arrives from the analog area): 8 stages, uo[3].
+.subckt cdiv cin rst_n o8 vdd vss
+XS1 cin rst_n q1 c1 vdd vss div2
+XS2 c1 rst_n q2 c2 vdd vss div2
+XS3 c2 rst_n q3 c3 vdd vss div2
+XS4 c3 rst_n q4 c4 vdd vss div2
+XS5 c4 rst_n q5 c5 vdd vss div2
+XS6 c5 rst_n q6 c6 vdd vss div2
+XS7 c6 rst_n q7 c7 vdd vss div2
+XS8 c7 rst_n q8 c8 vdd vss div2
+XO8 q8 o8 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__buf_2
+.ends
+
 .subckt tt_um_hal000h_analog_char VGND VDPWR
 + ui_in[0] ui_in[1] ui_in[2] ui_in[3] ui_in[4] ui_in[5] ui_in[6] ui_in[7]
 + uo_out[0] uo_out[1] uo_out[2] uo_out[3] uo_out[4] uo_out[5] uo_out[6] uo_out[7]
@@ -261,10 +283,13 @@ XMMD ui_in[0] ui_in[1] ui_in[2] ui_in[3] ui_in[4] ui_in[5] ui_in[6] uio_in[1] ui
 + ma ma_b mh0 mh0_b mh1 mh1_b mh2 mh2_b mh3 mh3_b mh4 mh4_b mh5 mh5_b mh6 mh6_b mh7 mh7_b men VDPWR VGND mmdec
 XMMA ua[0] ua[1] ma ma_b mh0 mh0_b mh1 mh1_b mh2 mh2_b mh3 mh3_b mh4 mh4_b mh5 mh5_b mh6 mh6_b mh7 mh7_b men VDPWR VGND mma8
 * E: ring oscillator + divider
-XRD uio_in[0] rst_n uo_out[0] uo_out[1] VDPWR VGND ro_div
+XRS uio_in[0] ui_in[7] ren rcen VDPWR VGND rosel
+XRD ren rst_n uo_out[0] uo_out[1] VDPWR VGND ro_div
+* custom-transistor RO (analog area) and its divider (macro)
+XROC rcen rco VDPWR VGND ro_c
+XCDV rco rst_n uo_out[3] VDPWR VGND cdiv
 * Unused digital outputs: one tie-low cell per pin (shared ties would short ports)
 XT_uo_out2 uo_out[2] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
-XT_uo_out3 uo_out[3] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
 XT_uo_out4 uo_out[4] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
 XT_uo_out5 uo_out[5] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
 XT_uo_out6 uo_out[6] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel

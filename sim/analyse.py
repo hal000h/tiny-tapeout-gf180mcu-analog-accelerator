@@ -118,6 +118,13 @@ def ro(outs, results: Path):
     return rows
 
 
+def roc(outs, results: Path):
+    """Custom-transistor ring oscillator: as ro(), written to roc.csv."""
+    rows = ro(outs, results)
+    (results / "ro.csv").rename(results / "roc.csv")
+    return rows
+
+
 def top(outs, results: Path, name="top"):
     """Top-level mode checks: one row per RESULT line, plus pass/fail against simple expectations.
 
@@ -140,7 +147,8 @@ def top(outs, results: Path, name="top"):
                       9: lambda p: abs(p["v_y"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
                       10: lambda p: abs(p["v_y4"] - 1.0) < 0.01 and p["v_g0"] < 0.1 and p["v_g4"] > 3.2
                                     and 1.5 < p["v_sense"] < 2.3,
-                      5: lambda p: 0.4e6 < p["f_uo0"] < 1.5e6}
+                      5: lambda p: 0.4e6 < p["f_uo0"] < 1.5e6,
+                      11: lambda p: 0.6e6 < p["f_uo3"] < 2.5e6 and p["uo0_swing"] < 0.1}
                 try:
                     ok = checks[c](p)
                 except KeyError:  # a measurement that ngspice could not make counts as a fail

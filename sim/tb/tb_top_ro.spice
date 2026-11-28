@@ -1,4 +1,5 @@
-* Top level, ring-oscillator divider only: uo[0] should toggle at RO / 256.
+* Top level, ring-oscillator dividers only: with ui[7] = 0 uo[0] toggles at RO / 256 (std-cell
+* RO); with ui[7] = 1 uo[3] toggles at the custom RO / 256 and the std-cell RO stays off.
 * Starts from zero initial conditions (uic) so no DC solve is needed. Pad paths on ua[0] (FORCE) and
 * ua[1] (SENSE). Functional checks only (leakage lives elsewhere). FORCE: voltage vf through rf; SENSE: voltage vs through rs (rs=10meg,
 * vs=0 models a 10x probe). Each case prints one RESULT line.
@@ -8,7 +9,7 @@
 * DC solves fall back to a pseudo-transient that runs for hours. It shifts functional
 * results by at most pA, so pin leakage (MODE 0) is measured separately, not here.
 .option rshunt=1e12
-.param m0=0 m1=0 m2=0 s0=0 s1=0 smp=0 shr=0 roen=0
+.param m0=0 m1=0 m2=0 s0=0 s1=0 smp=0 shr=0 roen=0 sel=0
 .param vf=0 rf=1 vs=0 rs=10meg ifn=0 rpad=550 cpad=5p
 VDD vdd 0 {vdd}
 VU0 u0 0 {m0*vdd}
@@ -18,7 +19,7 @@ VU3 u3 0 {s0*vdd}
 VU4 u4 0 {s1*vdd}
 VU5 u5 0 {smp*vdd}
 VU6 u6 0 {shr*vdd}
-VU7 u7 0 0
+VU7 u7 0 {sel*vdd}
 VIO0 io0 0 {roen*vdd}
 VRST rstn 0 {vdd}
 VF fsrc 0 {vf}
@@ -44,5 +45,15 @@ meas tran t0 when v(o0)=1.65 rise=1
 meas tran t1 when v(o0)=1.65 rise=2
 let f_o0 = 1 / (t1 - t0)
 echo "RESULT case=5 f_uo0=$&f_o0"
+alterparam sel = 1
+reset
+tran 50p 4u uic
+meas tran t0 when v(o3)=1.65 rise=1
+meas tran t1 when v(o3)=1.65 rise=2
+meas tran o0max max v(o0) from=1u to=4u
+meas tran o0min min v(o0) from=1u to=4u
+let f_o3 = 1 / (t1 - t0)
+let o0_swing = o0max - o0min
+echo "RESULT case=11 f_uo3=$&f_o3 uo0_swing=$&o0_swing"
 .endc
 .end
