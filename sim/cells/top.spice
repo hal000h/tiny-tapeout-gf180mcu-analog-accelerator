@@ -1,7 +1,8 @@
 * Top level: tt_um_hal000h_analog_char (also the LVS reference netlist).
 * ua[0] = FORCE, ua[1] = SENSE. ui[2:0] = MODE: 0 idle, 1 loopback (A), 2 devices (B),
 * 3 D-lite, 4 dot product (x[3:0] = ui[7], uio[1..3]; w[3:0] = uio[4..7]),
-* 6 with uio[1] = 0: retention variants (SEL picks), 5 and 7 idle. ui[4:3] = SEL: device in MODE 2, D-lite variant in MODE 3.
+* 5: second Kelvin array (slot = uio[1], SEL), 6 with uio[1] = 0: retention variants
+* (SEL picks), 7 idle. ui[4:3] = SEL: device in MODE 2, D-lite variant in MODE 3.
 * ui[5] = SAMPLE, ui[6] = SHARE (act only on the selected variant in MODE 3), ui[7] spare.
 * uio[0] = RO_EN (all uio are inputs). uo[0] = RO / 2^8, uo[1] = RO / 2^14.
 * Unused outputs use tie-low cells.
@@ -105,6 +106,29 @@ XE3 g6 s1 s0 e3 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
 XS3 e3 smp s3o vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
 .ends
 
+
+* MODE 5: second Kelvin array. Slot k = {uio[1], SEL[1], SEL[0]} (0-5); q_k / q_k_b drive
+* that slot's force and sense switches.
+.subckt devdec2 m0 m1 m2 s0 s1 b2 q0 q0_b q1 q1_b q2 q2_b q3 q3_b q4 q4_b q5 q5_b vdd vss
+XIm1 m1 m1_n vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XIs0 s0 s0_n vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XIs1 s1 s1_n vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XIb2 b2 b2_n vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XM5 m2 m1_n m0 mode5 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XQ0 mode5 b2_n s1_n s0_n q0 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and4_1
+XB0 q0 q0_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XQ1 mode5 b2_n s1_n s0 q1 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and4_1
+XB1 q1 q1_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XQ2 mode5 b2_n s1 s0_n q2 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and4_1
+XB2 q2 q2_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XQ3 mode5 b2_n s1 s0 q3 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and4_1
+XB3 q3 q3_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XQ4 mode5 b2 s1_n s0_n q4 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and4_1
+XB4 q4 q4_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XQ5 mode5 b2 s1_n s0 q5 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and4_1
+XB5 q5 q5_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+.ends
+
 * Ring oscillator + 14-stage ripple divider; taps after stage 8 and 14.
 .subckt ro_div en rst_n o8 o14 vdd vss
 XRO en c0 vdd vss ro
@@ -158,6 +182,11 @@ XCIM ua[0] ua[1] cf0 cf0_b cf1 cf1_b cf2 cf2_b cf3 cf3_b csh csh_b cen VDPWR VGN
 XRD6 ui_in[0] ui_in[1] ui_in[2] ui_in[3] ui_in[4] ui_in[5] uio_in[1] s0o s0o_b s1o s1o_b s2o s2o_b s3o
 + e0 e1 e2 e3 VDPWR VGND retdec
 XRET ua[0] ua[1] s0o s0o_b s1o s1o_b s2o s2o_b s3o e0 e1 e2 e3 VDPWR VGND ret4
+* MODE 5: second Kelvin array (matched pairs, PNP, poly resistor)
+XDD5 ui_in[0] ui_in[1] ui_in[2] ui_in[3] ui_in[4] uio_in[1] q0 q0_b q1 q1_b q2 q2_b q3 q3_b
++ q4 q4_b q5 q5_b VDPWR VGND devdec2
+XDEV2 ua[0] ua[1] k5n0 k5n1 k5n2 k5n3 k5n4 k5n5 q0 q0_b q1 q1_b q2 q2_b q3 q3_b q4 q4_b q5 q5_b
++ VDPWR VGND devarray2
 * E: ring oscillator + divider
 XRD uio_in[0] rst_n uo_out[0] uo_out[1] VDPWR VGND ro_div
 * Unused digital outputs: one tie-low cell per pin (shared ties would short ports)

@@ -136,6 +136,7 @@ def top(outs, results: Path, name="top"):
                       4: lambda p: abs(p["v_y"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
                       6: lambda p: abs(p["v_sense"]) < 0.05,
                       7: lambda p: abs(p["v_h"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
+                      8: lambda p: 0.5 < p["v_sense"] < 0.85,
                       5: lambda p: 0.4e6 < p["f_uo0"] < 1.5e6}
                 try:
                     ok = checks[c](p)
@@ -220,6 +221,38 @@ def devs(outs, results: Path, vdd=3.3, rscope=10e6):
     for a in ax: a.grid(alpha=.3); a.legend(fontsize=6)
     fig.tight_layout(); fig.savefig(results / "devs.png", dpi=130)
     _write(results / "devs.csv", rows)
+    return rows
+
+
+DEVS2 = {0: ("n", 2.0, 1.0), 1: ("n", 2.0, 1.0), 2: ("p", 2.0, 1.0), 3: ("p", 2.0, 1.0), 4: ("q", 0, 0), 5: ("r", 0, 0)}
+
+
+def devs2(outs, results: Path, vdd=3.3, rscope=10e6):
+    """MODE 5 array: pairs -> constant-current Vth; PNP -> V_EB at 1 uA and 10 uA; resistor ->
+    R from the slope of V vs I. Currents corrected for both probes, as in devs()."""
+    rows = []
+    for corner, temp, d, _ in outs:
+        for k, (typ, w, l) in DEVS2.items():
+            cols = np.loadtxt(d / f"out_lodev{k}", unpack=True)
+            awg, fpin, spin, node = cols[0], cols[1], cols[3], cols[5 + 2 * k]
+            i = (awg - fpin) / 1e4 - fpin / rscope - spin / rscope      # into the device node
+            row = dict(corner=corner, temp=temp, slot=k, kind=typ)
+            if typ in "np":
+                vgs = spin if typ == "n" else vdd - spin
+                row["vth_cc_V"] = _vth_cc(vgs, i if typ == "n" else -i, w, l)
+            elif typ == "q":
+                m = i > 0
+                row["veb_1uA_V"] = float(np.interp(np.log(1e-6), np.log(i[m]), spin[m]))
+                row["veb_10uA_V"] = float(np.interp(np.log(1e-5), np.log(i[m]), spin[m]))
+            else:
+                m = (i > 1e-6) & (spin < 2.5)
+                row["r_kohm"] = float(np.polyfit(i[m], spin[m], 1)[0] / 1e3)
+            row["kelvin_err_max_mV"] = float(np.abs(spin - node)[i > 1e-9].max() * 1e3) if (i > 1e-9).any() else float("nan")
+            rows.append(row)
+    keys = sorted({k for r in rows for k in r}, key=lambda k: ["corner", "temp", "slot", "kind"].index(k) if k in ("corner", "temp", "slot", "kind") else 9)
+    for r in rows:
+        for k in keys: r.setdefault(k, "")
+    _write(results / "devs2.csv", [{k: r[k] for k in keys} for r in rows])
     return rows
 
 

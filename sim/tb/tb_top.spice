@@ -150,9 +150,28 @@ op
 let vh = v(xtop.xret.h0)
 let vsense = v(spin)
 echo "RESULT case=7 v_h=$&vh v_sense=$&vsense"
+* case 8: MODE 5 slot 4 (PNP): uio[1] = 1, SEL = 0; 10 uA forced into FORCE (rf open), SENSE on a
+* 10x probe reads V_EB.
+alterparam m0 = 1
 alterparam m1 = 0
 alterparam m2 = 1
-* case 6: MODE 5 is idle; SENSE on a 10x probe should read ~0. Short transient from zero
+alterparam smp = 0
+alterparam xw = 1
+alterparam rf = 1e12
+alterparam vf = 0
+alterparam ifn = 10u
+alterparam vs = 0
+alterparam rs = 10meg
+reset
+op
+let vsense = v(spin)
+echo "RESULT case=8 v_sense=$&vsense"
+alterparam ifn = 0
+alterparam rf = 1
+alterparam m0 = 1
+alterparam m1 = 1
+alterparam m2 = 1
+* case 6: MODE 7 is idle; SENSE on a 10x probe should read ~0. Short transient from zero
 * initial conditions (uic): the DC solve with every switch open can take hours.
 alterparam m0 = 1
 alterparam smp = 0

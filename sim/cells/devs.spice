@@ -29,3 +29,29 @@ X3 force sense n3 en3 en3_b vdd vss dut_p w=10u l=1u
 XLB force sense lb lb_b vdd vss tg wn=10u wp=20u l=0.28u
 XA force sense n0 n1 n2 n3 en0 en0_b en1 en1_b en2 en2_b en3 en3_b vdd vss devarray
 .ends
+
+* Second Kelvin array (MODE 5): matched NMOS and PMOS pairs, a diode-connected vertical PNP
+* (emitter = node, base and collector = vss; V_EB is an on-die thermometer) and a poly
+* resistor from node to vss. Same force/sense switches as dut_n/dut_p.
+.subckt dut_q force sense node en en_b vdd vss
+XF force node en en_b vdd vss tg wn=10u wp=20u l=0.28u
+XS sense node en en_b vdd vss tg wn=1u wp=2u l=0.28u
+XQ vss vss node pnp_10p00x10p00
+.ends
+
+.subckt dut_r force sense node en en_b vdd vss rl=20u
+XF force node en en_b vdd vss tg wn=10u wp=20u l=0.28u
+XS sense node en en_b vdd vss tg wn=1u wp=2u l=0.28u
+XR node vss vss ppolyf_u r_width=1u r_length={rl}
+.ends
+
+* 0/1: NMOS 2/1 pair, 2/3: PMOS 2/1 pair, 4: PNP 10x10, 5: ppolyf_u 1 x 20 um
+.subckt devarray2 force sense n0 n1 n2 n3 n4 n5 en0 en0_b en1 en1_b en2 en2_b en3 en3_b
++ en4 en4_b en5 en5_b vdd vss
+X0 force sense n0 en0 en0_b vdd vss dut_n w=2u l=1u
+X1 force sense n1 en1 en1_b vdd vss dut_n w=2u l=1u
+X2 force sense n2 en2 en2_b vdd vss dut_p w=2u l=1u
+X3 force sense n3 en3 en3_b vdd vss dut_p w=2u l=1u
+X4 force sense n4 en4 en4_b vdd vss dut_q
+X5 force sense n5 en5 en5_b vdd vss dut_r
+.ends
