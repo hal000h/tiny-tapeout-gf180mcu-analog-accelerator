@@ -13,6 +13,7 @@ Two analog pins are used: **FORCE** (`ua[0]`, driven by the instrument) and **SE
 | 4 | Dot product | Four capacitor units charged from FORCE where X[i] AND W[i], then shared; read via a follower on SENSE |
 | 5 | Test devices, second set | Slot = {`uio[1]`, `SEL`} picks one of six devices, Kelvin-connected like MODE 2 |
 | 6 (`uio[1]` = 0) | Retention cells | `SEL` picks one of four hold cells; SAMPLE drives its switch, and its own follower drives SENSE |
+| 6 (`uio[1]` = 1) | Capacitor mismatch | Unit = {`uio[2]`, `SEL`} picks one of eight capacitor units to share with a reference unit; read via a follower on SENSE |
 | 7 | Idle | As MODE 0 |
 
 **Charge-sharing cells (MODE 3).** Each cell has a sample switch (FORCE to C1), a share switch (C1 to C2), and a PMOS source follower that buffers C2 onto SENSE. The follower's body is tied to its source, and it needs an external pull-up on SENSE. C1 and C2 are metal-oxide-metal (MOM) finger capacitors on Metal1–Metal4, built from identical ~238 fF unit cells, so each ratio is set by unit count:
@@ -36,6 +37,8 @@ There is no reset transistor. C1 and C2 are reset by driving FORCE to 0 V with S
 | 1 | Long-channel transmission gate (L = 1 µm) |
 | 2 | Two minimum-length transmission gates in series |
 | 3 | NMOS-only switch; can't pass the top ~0.7 V |
+
+**Capacitor mismatch (MODE 6, `uio[1]` = 1).** Eight identical MOM units (about 238 fF each), each joined through its own share switch to a common node y. y carries a reference unit, the sample switch from FORCE, and a PMOS follower to SENSE. Unit k is charged, y alone is reset to 0 V, then the two are shared: V(y) = V_in × C_k / (C_k + C_y). The spread of V(y) over the eight units is the unit-to-unit capacitor mismatch. Unit = {`uio[2]`, `SEL[1]`, `SEL[0]`}. SAMPLE drives the sample switch, and SHARE drives the selected unit's share switch, or every unit's while ALL (`uio[3]`) is high. A dummy unit at each end of the row gives every unit the same surroundings.
 
 **Test transistors (MODE 2).** All are 3.3 V devices, diode-connected:
 
@@ -107,6 +110,18 @@ Post-layout simulation, FORCE = 1 V, across corners and −40 to 85 °C:
 - **Matched pairs:** compare V_GS at equal current; on silicon the difference is the mismatch.
 - **PNP:** V_EB at 10 µA is 0.809, 0.689 and 0.582 V at −40, 27 and 85 °C, about −1.9 mV/°C.
 - **Resistor:** about 7.5 kΩ typical; the resistor corners give about 6.0 kΩ (ff). Divide by the 20 squares for sheet resistance; the contacts add a little.
+
+**Capacitor mismatch (MODE 6, `uio[1]` = 1).** Use the 330 kΩ pull-up on SENSE. For each unit k (keep V_in at or below about 2.4 V):
+1. **Reset everything:** FORCE = 0 V, ALL = 1, SAMPLE = 1, SHARE = 1. Then SHARE = 0, SAMPLE = 0, ALL = 0.
+2. **Charge unit k:** select k, FORCE = V_in, SAMPLE = 1, SHARE = 1. Then SHARE = 0 and SAMPLE = 0.
+3. **Reset y:** FORCE = 0 V, SAMPLE = 1, then SAMPLE = 0.
+4. **Share:** SHARE = 1. Read SENSE.
+
+To calibrate the follower, set SAMPLE = 1 (y then follows FORCE) and sweep FORCE. With r = V(y) / V_in ≈ 0.466, a unit whose capacitance is off by ΔC/C moves V(y) by about V_in × r × (1 − r) × ΔC/C. That is 0.6 mV per 0.1 % at V_in = 2.4 V, so average many readings per unit.
+
+Post-layout simulation across corners and −40 to 85 °C:
+- r = 0.4637–0.4673;
+- the layout itself puts every unit within 12 ppm of the mean (no systematic edge effect), so measured differences are mismatch.
 
 **Retention cells (MODE 6).** Set `uio[1]` = 0, choose `SEL`, and use the 330 kΩ pull-up on SENSE.
 1. **Sample:** FORCE = V_in (keep it below about 2.4 V), SAMPLE = 1, then SAMPLE = 0.
