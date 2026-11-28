@@ -46,7 +46,7 @@ pinout:
 
   # Bidirectional pins
   uio[0]: "RO_EN (input)"
-  uio[1]: "X[1]; MODE 5: slot bit 2; MODE 6: 0 = retention, 1 = mismatch (input)"
+  uio[1]: "X[1]; MODE 3: 1 = MOS-cap cell; MODE 5: slot bit 2; MODE 6: 0 = retention, 1 = mismatch (input)"
   uio[2]: "X[2]; MODE 6 mismatch: unit bit 2 (input)"
   uio[3]: "X[3]; MODE 6 mismatch: ALL (input)"
   uio[4]: "W[0] (input)"

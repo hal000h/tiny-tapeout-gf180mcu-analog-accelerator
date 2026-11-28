@@ -9,7 +9,7 @@ Two analog pins are used: **FORCE** (`ua[0]`, driven by the instrument) and **SE
 | 0 | Idle | All analog switches open (leakage baseline for the pads) |
 | 1 | Pad loopback | FORCE to SENSE through one large transmission gate |
 | 2 | Test transistors | `SEL` (`ui[4:3]`) picks a diode-connected device, Kelvin-connected: FORCE carries the current, SENSE measures the voltage |
-| 3 | Charge sharing | `SEL` picks one of four sample/share cells; `SAMPLE` and `SHARE` (`ui[5]`, `ui[6]`) drive its switches |
+| 3 | Charge sharing | With `uio[1]` = 0, `SEL` picks one of four sample/share cells; `SAMPLE` and `SHARE` (`ui[5]`, `ui[6]`) drive its switches. With `uio[1]` = 1 and `SEL` = 0: the MOS-capacitor cell |
 | 4 | Dot product | Four capacitor units charged from FORCE where X[i] AND W[i], then shared; read via a follower on SENSE |
 | 5 | Test devices, second set | Slot = {`uio[1]`, `SEL`} picks one of six devices, Kelvin-connected like MODE 2 |
 | 6 (`uio[1]` = 0) | Retention cells | `SEL` picks one of four hold cells; SAMPLE drives its switch, and its own follower drives SENSE |
@@ -26,6 +26,8 @@ Two analog pins are used: **FORCE** (`ua[0]`, driven by the instrument) and **SE
 | 3 | 1 : 4 | 240 / 956 fF | 0.201 |
 
 There is no reset transistor. C1 and C2 are reset by driving FORCE to 0 V with SAMPLE and SHARE both on.
+
+**MOS-capacitor cell (MODE 3, `uio[1]` = 1, `SEL` = 0).** The same circuit as `SEL` 0 (1 : 1), but each capacitor is the gate of an 8 × 8 µm NMOS transistor (source, drain and body grounded) instead of a MOM unit. Its capacitance (about 250 fF above threshold) collapses below about 0.6 V. So the share ratio depends strongly on V_in, where the MOM cell gives a flat 0.5.
 
 **Dot product (MODE 4).** Four identical MOM units (about 238 fF each). The inputs are X[3:0] (`ui[7]`, `uio[1..3]`) and W[3:0] (`uio[4..7]`). The decoder closes unit i's sample switch only when SAMPLE is on and X[i] AND W[i] (or SHARE is also on, for reset). SHARE then joins the four units, and a PMOS follower reads them. The result is V ≈ V_FORCE × S / 4, where S = Σ X[i]·W[i].
 
@@ -75,7 +77,7 @@ All `uio` pins are inputs. Set `MODE` before connecting instruments to the analo
 2. Measure the FORCE pin and the SENSE pin. Device current is (V_generator − V_FORCE) / R_series. The device voltage is V_SENSE.
 3. Use 10× probes (10 MΩ) on both pins, and subtract the probe currents (V / 10 MΩ) from the device current. With 1 MΩ inputs, the probe current swamps the subthreshold region, and the PMOS devices can't reach low currents.
 
-**Charge sharing (MODE 3).** Connect a pull-up of about 330 kΩ from SENSE to 3.3 V. The follower output sits about 0.7–1.1 V above V(C2). Then, for the selected `SEL`:
+**Charge sharing (MODE 3).** Keep `uio[1]` = 0 for the four MOM cells. Connect a pull-up of about 330 kΩ from SENSE to 3.3 V. The follower output sits about 0.7–1.1 V above V(C2). Then, for the selected `SEL`:
 1. **Reset:** FORCE = 0 V, SAMPLE = 1, SHARE = 1.
 2. Set SHARE = 0.
 3. **Sample:** FORCE = V_in, then SAMPLE = 0.
@@ -122,6 +124,14 @@ To calibrate the follower, set SAMPLE = 1 (y then follows FORCE) and sweep FORCE
 Post-layout simulation across corners and −40 to 85 °C:
 - r = 0.4637–0.4673;
 - the layout itself puts every unit within 12 ppm of the mean (no systematic edge effect), so measured differences are mismatch.
+
+**MOS-capacitor cell (MODE 3, `uio[1]` = 1, `SEL` = 0).** Use the MODE 3 procedure and sweep V_in. Post-layout simulation, V(C2) / V_in across corners and −40 to 85 °C:
+
+| V_in (V) | 0.2 | 0.6 | 1.0 | 1.5 | 2.4 | 3.0 |
+|---|---|---|---|---|---|---|
+| V(C2) / V_in | 0.53–0.56 | 0.49–0.65 | 0.64–0.69 | 0.61–0.66 | 0.57–0.61 | 0.55–0.58 |
+
+Above threshold the result follows V(C2) ≈ (V_in + V_t) / 2: only charge above threshold is shared. Keep the follower range in mind: SENSE readings above about 2.4 V on C2 are compressed.
 
 **Retention cells (MODE 6).** Set `uio[1]` = 0, choose `SEL`, and use the 330 kΩ pull-up on SENSE.
 1. **Sample:** FORCE = V_in (keep it below about 2.4 V), SAMPLE = 1, then SAMPLE = 0.
