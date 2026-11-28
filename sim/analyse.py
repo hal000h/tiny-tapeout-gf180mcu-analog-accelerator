@@ -135,6 +135,7 @@ def top(outs, results: Path, name="top"):
                       3: lambda p: abs(p[f"vy{int(p['var'])}"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
                       4: lambda p: abs(p["v_y"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
                       6: lambda p: abs(p["v_sense"]) < 0.05,
+                      7: lambda p: abs(p["v_h"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
                       5: lambda p: 0.4e6 < p["f_uo0"] < 1.5e6}
                 try:
                     ok = checks[c](p)
@@ -166,6 +167,22 @@ def cim(outs, results: Path, vin=1.0):
     _write(results / "cim_points.csv", rows)
     _write(results / "cim_summary.csv", summary)
     return summary
+
+
+def ret(outs, results: Path):
+    """Retention variants: held voltage after sampling and its change over 1 ms (mV/ms),
+    per variant and FORCE parking voltage."""
+    pat = re.compile(r"(\w+)=([-+0-9.eE]+)")
+    rows = []
+    for corner, temp, d, stdout in outs:
+        for l in stdout.splitlines():
+            if l.startswith("RESULT"):
+                p = {k: float(v) for k, v in pat.findall(l)}
+                for k in range(4):
+                    rows.append(dict(corner=corner, temp=temp, vpark=p["vpark"], var=k, v_held=p[f"h{k}"],
+                                     drift_mV_per_ms=p[f"d{k}"]))
+    _write(results / "ret.csv", rows)
+    return rows
 
 
 DEVS = {0: ("n", 1.0, 0.28), 1: ("n", 10.0, 1.0), 2: ("p", 1.0, 0.28), 3: ("p", 10.0, 1.0)}

@@ -1,0 +1,24 @@
+* Retention / leakage variants (MODE 6, uio[1] = 0). Four hold nodes h_k, each a MOM unit
+* charged from vin (FORCE) through a different switch and read by its own PMOS follower:
+*   r0: minimum-length TG (1/2 um, L 0.28)   r1: long-channel TG (1/2 um, L 1)
+*   r2: two minimum-length TGs in series     r3: NMOS-only switch (1 um, L 0.28)
+* Droop of h_k while FORCE is parked at a chosen voltage shows that switch's leakage.
+.subckt ret4 vin sense s0 s0_b s1 s1_b s2 s2_b s3 e0 e1 e2 e3 vdd vss cu=238f cp=5f
+XS0 vin h0 s0 s0_b vdd vss tg wn=1u wp=2u l=0.28u
+XS1 vin h1 s1 s1_b vdd vss tg wn=1u wp=2u l=1u
+XS2A vin m2 s2 s2_b vdd vss tg wn=1u wp=2u l=0.28u
+XS2B m2 h2 s2 s2_b vdd vss tg wn=1u wp=2u l=0.28u
+XS3 vin s3 h3 vss nmos3 w=1u l=0.28u
+C0 h0 vss {cu}
+C1 h1 vss {cu}
+C2 h2 vss {cu}
+C3 h3 vss {cu}
+CP0 h0 vss {cp}
+CP1 h1 vss {cp}
+CP2 h2 vss {cp}
+CP3 h3 vss {cp}
+XF0 h0 sense e0 vss sf_p
+XF1 h1 sense e1 vss sf_p
+XF2 h2 sense e2 vss sf_p
+XF3 h3 sense e3 vss sf_p
+.ends

@@ -1,6 +1,7 @@
 * Top level: tt_um_hal000h_analog_char (also the LVS reference netlist).
 * ua[0] = FORCE, ua[1] = SENSE. ui[2:0] = MODE: 0 idle, 1 loopback (A), 2 devices (B),
-* 3 D-lite, 4 dot product (x[3:0] = ui[7], uio[1..3]; w[3:0] = uio[4..7]), 5-7 idle. ui[4:3] = SEL: device in MODE 2, D-lite variant in MODE 3.
+* 3 D-lite, 4 dot product (x[3:0] = ui[7], uio[1..3]; w[3:0] = uio[4..7]),
+* 6 with uio[1] = 0: retention variants (SEL picks), 5 and 7 idle. ui[4:3] = SEL: device in MODE 2, D-lite variant in MODE 3.
 * ui[5] = SAMPLE, ui[6] = SHARE (act only on the selected variant in MODE 3), ui[7] spare.
 * uio[0] = RO_EN (all uio are inputs). uo[0] = RO / 2^8, uo[1] = RO / 2^14.
 * Unused outputs use tie-low cells.
@@ -81,6 +82,29 @@ XSH cen shr csh vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
 XBSH csh csh_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
 .ends
 
+
+* MODE 6 with uio[1] = 0 (retention variants): SEL picks the variant k; its follower is
+* enabled (e_k) and SAMPLE drives its switch (s_k, with complements for the TG variants).
+.subckt retdec m0 m1 m2 s0 s1 smp sub s0o s0o_b s1o s1o_b s2o s2o_b s3o e0 e1 e2 e3 vdd vss
+XIm0 m0 m0_n vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XIs0 s0 s0_n vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XIs1 s1 s1_n vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XIsub sub sub_n vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XM6 m2 m1 m0_n mode6 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XG6 mode6 sub_n g6 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+XE0 g6 s1_n s0_n e0 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XS0 e0 smp s0o vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+XB0 s0o s0o_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XE1 g6 s1_n s0 e1 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XS1 e1 smp s1o vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+XB1 s1o s1o_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XE2 g6 s1 s0_n e2 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XS2 e2 smp s2o vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+XB2 s2o s2o_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XE3 g6 s1 s0 e3 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XS3 e3 smp s3o vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+.ends
+
 * Ring oscillator + 14-stage ripple divider; taps after stage 8 and 14.
 .subckt ro_div en rst_n o8 o14 vdd vss
 XRO en c0 vdd vss ro
@@ -130,6 +154,10 @@ XCD ui_in[0] ui_in[1] ui_in[2] ui_in[5] ui_in[6] ui_in[7] uio_in[1] uio_in[2] ui
 + uio_in[4] uio_in[5] uio_in[6] uio_in[7] cf0 cf0_b cf1 cf1_b cf2 cf2_b cf3 cf3_b csh csh_b cen
 + VDPWR VGND cimdec
 XCIM ua[0] ua[1] cf0 cf0_b cf1 cf1_b cf2 cf2_b cf3 cf3_b csh csh_b cen VDPWR VGND cim4
+* MODE 6 (uio[1] = 0): retention variants
+XRD6 ui_in[0] ui_in[1] ui_in[2] ui_in[3] ui_in[4] ui_in[5] uio_in[1] s0o s0o_b s1o s1o_b s2o s2o_b s3o
++ e0 e1 e2 e3 VDPWR VGND retdec
+XRET ua[0] ua[1] s0o s0o_b s1o s1o_b s2o s2o_b s3o e0 e1 e2 e3 VDPWR VGND ret4
 * E: ring oscillator + divider
 XRD uio_in[0] rst_n uo_out[0] uo_out[1] VDPWR VGND ro_div
 * Unused digital outputs: one tie-low cell per pin (shared ties would short ports)

@@ -1,0 +1,39 @@
+* Retention variants: sample vin = 1.0 V into all four hold nodes (switches on 2-12us),
+* open the switches, then park FORCE at vpark (0, 1.0 = the held value, 3.3 V) and hold
+* for 1 ms. An open TG leaks strongly only when one of its transistors sits at Vgs = 0:
+* the NMOS with FORCE near 0 V, the PMOS with FORCE near 3.3 V. Droop per variant at
+* the hold node; the selected follower (e0) also shows it at the SENSE pad.
+.include header.spice
+.param vin=1.0 vpark=0 rsrc=550 cpad=5p tr=1n rpad=550 cprobe=10p rpu=330k
+VDD vdd 0 {vdd}
+VIN src 0 pwl(0 0 1.2u 0 {1.2u+tr} {vin} 13u {vin} {13u+tr} {vpark})
+RSRC src pad {rsrc}
+CPAD pad 0 {cpad}
+VS s 0 pwl(0 {vdd} 1u {vdd} {1u+tr} 0 2u 0 {2u+tr} {vdd} 12u {vdd} {12u+tr} 0)
+ES s_b 0 vdd s 1
+VE0 e0 0 {vdd}
+XR pad sf_out s s_b s s_b s s_b s e0 0 0 0 vdd 0 ret4
+RPS sf_out sense {rpad}
+CPS sense 0 {cpad+cprobe}
+RPU sense vdd {rpu}
+.control
+foreach vp 0 1.0 3.3
+  alterparam vpark = $vp
+  reset
+  tran 20n 1.02m 0 50n
+  meas tran h0a find v(xr.h0) at=15u
+  meas tran h0b find v(xr.h0) at=1.015m
+  meas tran h1a find v(xr.h1) at=15u
+  meas tran h1b find v(xr.h1) at=1.015m
+  meas tran h2a find v(xr.h2) at=15u
+  meas tran h2b find v(xr.h2) at=1.015m
+  meas tran h3a find v(xr.h3) at=15u
+  meas tran h3b find v(xr.h3) at=1.015m
+  let d0 = (h0b - h0a) * 1000
+  let d1 = (h1b - h1a) * 1000
+  let d2 = (h2b - h2a) * 1000
+  let d3 = (h3b - h3a) * 1000
+  echo "RESULT vpark=$vp h0=$&h0a h1=$&h1a h2=$&h2a h3=$&h3a d0=$&d0 d1=$&d1 d2=$&d2 d3=$&d3"
+end
+.endc
+.end

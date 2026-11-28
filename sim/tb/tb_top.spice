@@ -133,6 +133,25 @@ op
 let vy = v(xtop.xcim.y)
 let vsense = v(spin)
 echo "RESULT case=4 v_y=$&vy v_sense=$&vsense"
+* case 7: MODE 6 retention, static: SAMPLE on, SEL = 0, uio[1] = 0, FORCE = 1.0 V; variant 0's
+* hold node follows FORCE and its follower drives SENSE (330k pull-up).
+alterparam m0 = 0
+alterparam m1 = 1
+alterparam m2 = 1
+alterparam smp = 1
+alterparam shr = 0
+alterparam xw = 0
+alterparam rf = 1
+alterparam vf = 1.0
+alterparam vs = 3.3
+alterparam rs = 330k
+reset
+op
+let vh = v(xtop.xret.h0)
+let vsense = v(spin)
+echo "RESULT case=7 v_h=$&vh v_sense=$&vsense"
+alterparam m1 = 0
+alterparam m2 = 1
 * case 6: MODE 5 is idle; SENSE on a 10x probe should read ~0. Short transient from zero
 * initial conditions (uic): the DC solve with every switch open can take hours.
 alterparam m0 = 1
