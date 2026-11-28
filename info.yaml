@@ -32,13 +32,13 @@ pinout:
   ui[4]: "SEL[1]"
   ui[5]: "SAMPLE"
   ui[6]: "SHARE"
-  ui[7]: "X[0]"
+  ui[7]: "X[0]; RO select: 0 = std-cell RO, 1 = custom RO"
 
   # Outputs
   uo[0]: "RO / 256"
   uo[1]: "RO / 16384"
   uo[2]: ""
-  uo[3]: ""
+  uo[3]: "Custom RO / 256"
   uo[4]: ""
   uo[5]: ""
   uo[6]: ""

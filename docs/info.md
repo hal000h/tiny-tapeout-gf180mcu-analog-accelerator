@@ -60,7 +60,7 @@ There is no reset transistor. C1 and C2 are reset by driving FORCE to 0 V with S
 | 4 | Vertical PNP (10 × 10 µm emitter); emitter = node, base and collector to ground | V_EB is an on-die thermometer |
 | 5 | P+ poly resistor, 1 × 20 µm, node to ground | Sheet resistance |
 
-**Ring oscillator.** It is built from 31 inversions of standard cells and enabled by `uio[0]`. A ripple divider outputs it divided by 256 on `uo[0]` and by 16384 on `uo[1]`. `rst_n` resets the divider.
+**Ring oscillators.** Two oscillators, each with 31 inversions (a NAND2 enable stage and 30 inverters), and RO_EN (`uio[0]`) enables one of them. With `ui[7]` = 0, the standard-cell oscillator runs; a ripple divider outputs it divided by 256 on `uo[0]` and by 16384 on `uo[1]`. With `ui[7]` = 1, an oscillator drawn from custom 3.3 V transistors (NMOS 1/0.28 µm, PMOS 2/0.28 µm) runs instead, divided by 256 on `uo[3]`. Comparing the two separates the transistors from the standard cells' layout. Only one runs at a time, so they can't pull each other through the supply. `rst_n` resets the dividers.
 
 All numbers here are from simulation and post-layout extraction, not silicon.
 
@@ -149,7 +149,11 @@ Post-layout simulation, V_in = 1 V. Drift in mV/ms for SEL 0/1/2/3:
 
 Temperature has a strong effect, so heating the board shows it directly.
 
-**Ring oscillator.** Release `rst_n`, set `uio[0]` = 1, and measure the frequency on `uo[0]` (÷256) or `uo[1]` (÷16384). The oscillator frequency is 256 × f(`uo[0]`). Simulated before layout: 141–337 MHz at 3.3 V across corners and temperatures, so `uo[0]` is about 0.55–1.3 MHz; expect lower on silicon. Sweep VDPWR or temperature to see the oscillator's sensitivity.
+**Ring oscillators.** Release `rst_n` and set `uio[0]` = 1.
+- **Standard-cell oscillator (`ui[7]` = 0):** measure `uo[0]` (÷256) or `uo[1]` (÷16384). The oscillator frequency is 256 × f(`uo[0]`). Simulated before layout: 141–337 MHz at 3.3 V across corners and temperatures, so `uo[0]` is about 0.55–1.3 MHz. The standard-cell netlists have no wiring or junction capacitance, so expect lower on silicon.
+- **Custom oscillator (`ui[7]` = 1):** measure `uo[3]` (÷256). Post-layout simulation: 198–363 MHz at 3.3 V (typical 267 MHz, about +24 % per volt of VDPWR), so `uo[3]` is about 0.77–1.4 MHz.
+
+Sweep VDPWR or temperature to see each oscillator's sensitivity.
 
 ## External hardware
 
