@@ -75,7 +75,8 @@ def build():
     # TT power stripes (ports), full height as the template script draws them
     for name, x, use in (("VDPWR", VDPWR_X, "power"), ("VGND", VGND_X, "ground")):
         c.rect("metal4", x - um(1), um(5), x + um(1), um(320.36))
-        c.cmds += [f"box {x-10} {um(10)} {x+10} {um(10)+20}", f"label {name} FreeSans 0.25u -metal4",
+        # label the whole stripe (as TT's template script does) so the LEF port is the stripe
+        c.cmds += [f"box {x - um(1)} {um(5)} {x + um(1)} {um(320.36)}", f"label {name} FreeSans 0.25u -metal4",
                    "port make", f"port use {use}", "port class bidirectional", "port connections n s e w"]
     # block row
     blk, x = {}, None
