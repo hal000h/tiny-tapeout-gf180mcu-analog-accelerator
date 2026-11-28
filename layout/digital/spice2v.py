@@ -65,14 +65,16 @@ def main():
     for t in top_body:
         args = [a for a in t[1:] if "=" not in a]
         cell, nets = args[-1], args[:-1]
-        if cell in ("decoder", "cimdec", "retdec", "devdec2", "mmdec", "ro_div"):
+        if cell in ("decoder", "mcdec", "cimdec", "retdec", "devdec2", "mmdec", "ro_div"):
             flatten(cell, dict(zip(defs[cell][0], nets)), defs, t[0] + "_", insts)
         elif cell == SC + "tiel":
             insts.append(("tiel", t[0], {"ZN": nets[0]}))
     nets = set(n for _, _, c in insts for n in c.values())
     # macro ports: TT digital pins it touches, plus decoder outputs used by analog blocks
     tt_pins = sorted(n for n in nets if re.match(r"(ui_in|uio_in|uo_out|uio_out|uio_oe)\[|rst_n$", n))
-    dec_out = (defs["decoder"][0][7:-2] + defs["cimdec"][0][13:-2]   # lb .. h3_b, cf0 .. cen
+    dec_out = (defs["decoder"][0][8:-2]                                 # lb .. h3_b
+               + defs["mcdec"][0][8:-2]                                    # g4 .. h4_b
+               + defs["cimdec"][0][13:-2]                                  # cf0 .. cen
                + defs["retdec"][0][7:-2]                                   # s0o .. e3
                + defs["devdec2"][0][6:-2]                                  # q0 .. q5_b
                + defs["mmdec"][0][10:-2])                                  # ma .. men

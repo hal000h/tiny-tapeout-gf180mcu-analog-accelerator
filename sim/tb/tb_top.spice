@@ -114,6 +114,19 @@ foreach k 0 1 2 3
   let vsense = v(spin)
   echo "RESULT case=3 var=$k vy0=$&vy0 vy1=$&vy1 vy2=$&vy2 vy3=$&vy3 v_sense=$&vsense"
 end
+* case 10: MODE 3 with uio[1] = 1 (xw = 1), SEL = 0, SAMPLE + SHARE on: the MOS-capacitor cell
+* follows FORCE and the MOM cells' controls stay off.
+alterparam s0 = 0
+alterparam s1 = 0
+alterparam xw = 1
+reset
+op
+let vy4 = v(xtop.y4)
+let vg0 = v(xtop.g0)
+let vg4 = v(xtop.g4)
+let vsense = v(spin)
+echo "RESULT case=10 v_y4=$&vy4 v_g0=$&vg0 v_g4=$&vg4 v_sense=$&vsense"
+alterparam xw = 0
 * case 4: MODE 4 dot product, static: SAMPLE + SHARE on, x = w = 1111, FORCE = 1.0 V, so every
 * unit and the share node sit at FORCE; SENSE (330k pull-up) shows the follower level.
 alterparam s0 = 0

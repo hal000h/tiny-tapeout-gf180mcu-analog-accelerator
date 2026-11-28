@@ -20,3 +20,20 @@ CPY y vss {cpy}
 XD vin x y sample sample_b share share_b vdd vss dlite_core c1={c1} c2={c2}
 XSF y sense en vss sf_p
 .ends
+
+* MOS-capacitor D-lite (MODE 3 with uio[1] = 1, SEL = 0): as dlite_core with C1:C2 = 1:1,
+* but each capacitor is an NMOS gate (8 x 8 um; gate = node, source, drain and body to vss)
+* instead of a MOM unit. Its capacitance collapses below threshold (~0.6 V), so the share
+* ratio depends strongly on V_in: a contrast to the linear MOM cells.
+.subckt dlite_mos_core vin x y sample sample_b share share_b vdd vss wc=8u lc=8u
+XTS vin x sample sample_b vdd vss tg wn=1u wp=2u l=0.28u
+XTH x   y share  share_b  vdd vss tg wn=1u wp=2u l=0.28u
+XC1 vss x vss vss nmos3 w={wc} l={lc}
+XC2 vss y vss vss nmos3 w={wc} l={lc}
+.ends
+
+* MOS-capacitor D-lite plus its follower, as laid out (layout/analog dl4).
+.subckt dlite_mos vin sense sample sample_b share share_b en vdd vss
+XD vin x y sample sample_b share share_b vdd vss dlite_mos_core
+XSF y sense en vss sf_p
+.ends

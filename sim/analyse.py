@@ -138,6 +138,8 @@ def top(outs, results: Path, name="top"):
                       7: lambda p: abs(p["v_h"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
                       8: lambda p: 0.5 < p["v_sense"] < 0.85,
                       9: lambda p: abs(p["v_y"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
+                      10: lambda p: abs(p["v_y4"] - 1.0) < 0.01 and p["v_g0"] < 0.1 and p["v_g4"] > 3.2
+                                    and 1.5 < p["v_sense"] < 2.3,
                       5: lambda p: 0.4e6 < p["f_uo0"] < 1.5e6}
                 try:
                     ok = checks[c](p)
@@ -184,6 +186,21 @@ def ret(outs, results: Path):
                     rows.append(dict(corner=corner, temp=temp, vpark=p["vpark"], var=k, v_held=p[f"h{k}"],
                                      drift_mV_per_ms=p[f"d{k}"]))
     _write(results / "ret.csv", rows)
+    return rows
+
+
+def dlmos(outs, results: Path):
+    """MOS-capacitor D-lite: share ratio V(y)/V_in at each V_in (a MOM 1:1 cell gives ~0.5)."""
+    pat = re.compile(r"(\w+)=([-+0-9.eE]+)")
+    rows = []
+    for corner, temp, d, stdout in outs:
+        for l in stdout.splitlines():
+            if l.startswith("RESULT"):
+                p = {k: float(v) for k, v in pat.findall(l)}
+                rows.append(dict(corner=corner, temp=temp, vin=p["vin"], vx_pre=p["vx_pre"],
+                                 vy_share=p["vy_share"], ratio=p["vy_share"] / p["vin"],
+                                 v_sense=p["vs_share"]))
+    _write(results / "dlmos.csv", rows)
     return rows
 
 
