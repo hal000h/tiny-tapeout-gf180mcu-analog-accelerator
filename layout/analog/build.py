@@ -378,8 +378,10 @@ def mom(name, nfing, length_um):
     """MOM capacitor: nfing interdigitated vertical fingers of length_um on metal1-metal4.
 
     Plate A (the signal plate): top bus and the fingers hanging from it, so it faces the
-    switch row above; plate B (to vss): bottom bus and its fingers. Same pattern on all
-    four layers; buses joined by via arrays. Ports: A and B on metal4 at the bus centres.
+    switch row above; plate B (to vss): bottom bus and its fingers, including both outermost
+    fingers, so neighbouring capacitors face each other with grounded fingers (no A-to-A
+    coupling between separate units). Same pattern on all four layers; buses joined by via
+    arrays. Ports: A and B on metal4 at the bus centres.
     """
     c = Cell(name)
     pitch = FING_W + FING_S
@@ -392,9 +394,9 @@ def mom(name, nfing, length_um):
         c.rect(layer, 0, y_t0, width, y_t1)
         for i in range(nfing):
             x = i * pitch
-            if i % 2 == 0:   # A finger, from the top bus down
+            if i % 2 == 1:   # A finger, from the top bus down
                 c.rect(layer, x, y_b1 + TIP_GAP, x + FING_W, y_t0)
-            else:            # B finger, from the bottom bus up
+            else:            # B (ground) finger, from the bottom bus up; B is outermost
                 c.rect(layer, x, y_b1, x + FING_W, y_t0 - TIP_GAP)
     # via arrays joining the four bus layers, every 1.12 um along each bus
     for yc in ((y_b0 + y_b1) // 2, (y_t0 + y_t1) // 2):
@@ -406,14 +408,14 @@ def mom(name, nfing, length_um):
     return c.save()
 
 
-MOM_UNIT = ("mom_u", 27, 20.0)   # odd finger count: starts and ends with an A finger
+MOM_UNIT = ("mom_u", 27, 20.0)   # odd finger count: starts and ends with a B (ground) finger
 
 
 def mom_array(name, n):
     """n unit capacitors side by side in parallel; buses joined on all four layers.
 
-    Units face each other with A fingers (same net), so joining adds no A-B coupling and
-    the capacitance ratio between arrays is the unit count.
+    Units face each other with B (ground) fingers, so joining adds no A-B coupling and the
+    capacitance ratio between arrays is the unit count.
     """
     c = Cell(name)
     unit, nfing, L = MOM_UNIT
