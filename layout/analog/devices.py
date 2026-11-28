@@ -27,6 +27,7 @@ DEVICES = {
     "p_2_1d":    ("pfet_03v3", "w 2.0 l 1.0 nf 1 guard 0 diffcov 70 topc 0 botc 1"),  # MODE 5 PMOS pair
     "q_pnp10":   ("pnp_10p00x10p00", ""),                                         # MODE 5 vertical PNP
     "r_pp20":    ("ppolyf_u", "w 1.0 l 20.0 guard 0"),   # MODE 5 poly resistor; the PDK guard ring's p+ sits 0.27 um from the body's (PP.2 needs 0.4)
+    "n_8_8c":    ("nfet_03v3", "w 8.0 l 8.0 nf 1 guard 0 diffcov 70 topc 1 botc 0"),  # MOS capacitor (dl4)
     "p_16_05":   ("pfet_03v3", "w 4.0 l 0.5 nf 4 guard 0 diffcov 70 botc 0"),      # follower PMOS (4 x 4 = 16 um)
     "n_2_028":   ("nfet_03v3", "w 2.0 l 0.28 nf 1 guard 0 diffcov 70 topc 0"),     # follower drain switch
 }

@@ -505,9 +505,39 @@ def mom_array(name, n):
 MOM_CELL = {1: "mom_u", 2: "mom_x2", 4: "mom_x4"}
 
 
-def dlite(name, n1, n2):
+def moscap(name, dev):
+    """MOS capacitor with the MOM unit's interface: NMOS `dev` with its gate as the signal
+    plate A on a metal3 bus along the cell's top edge, and source, drain and a p+ substrate
+    tap row as B on a metal4 bus along the bottom edge (via stacks from the tap rail), so
+    dlite() can use it in place of a MOM cell.
+    """
+    c = Cell(name)
+    d = c.use(dev, 0, 0, "XM")
+    db = d["bbox"]
+    X0, X1 = db[0] - 90, db[2] + 90
+    # A: gate contact -> via1/via2 -> metal3 top bus
+    gx, gy = gate_via(c, d["gate"][0], d["sd"][0], +1)
+    c.via("via2", gx, gy)
+    c.rect("metal3", X0, gy - 60, X1, gy + 60)
+    # B: tap row below the device (its p+ implant clear of the device's n+), S/D down to it
+    y_tap = db[1] - 130
+    c.tap_row("psub", X0 + 100, X1 - 100, y_tap)
+    for sd in d["sd"]:
+        xs, _ = ctr(sd)
+        c.wire("metal1", xs, sd[1] + 20, xs, y_tap, M1HW)
+    c.rect("metal4", X0, y_tap - 60, X1, y_tap + 60)
+    for x in (X0 + 340, (X0 + X1) // 2, X1 - 340):
+        for v in ("via1", "via2", "via3"):
+            c.via(v, x, y_tap)
+    c.port("A", "metal3", (X0 + X1) // 2, gy)
+    c.port("B", "metal4", X0 + 200, y_tap)
+    return c.save()
+
+
+def dlite(name, n1, n2, cap=None):
     """D-lite variant: sample switch TS (vin->x), share switch TH (x->y), C1 = n1 units on x,
-    C2 = n2 units on y, PMOS follower SF on y driving `sense`.
+    C2 = n2 units on y (or C1 = C2 = cell `cap`, e.g. a MOS capacitor), PMOS follower SF on
+    y driving `sense`.
 
     Top row: TS, TH, SF on one vss rail, with every control lead ending at the row's top so
     the cell is driven from above. Below: C1 under TS/TH and C2 under SF, signal plates (A)
@@ -529,7 +559,7 @@ def dlite(name, n1, n2):
         c.via("via2", cl[k][1], y_x)
     c.wire("metal3", ts["b"][1], y_x, th["a"][1], y_x)
     x_x = (bts_[2] + bth[0]) // 2
-    c1, c2 = MOM_CELL[n1], MOM_CELL[n2]
+    c1, c2 = (cap, cap) if cap else (MOM_CELL[n1], MOM_CELL[n2])
     bc1, bc2 = cell_bbox(c1), cell_bbox(c2)
     y_cap_top = min(bts_[1], bth[1], bsf0[1] + ysf) - 400   # caps clear the lowest cell
     xc1 = min(bts_[0], x_x - 200) - bc1[0]
@@ -931,6 +961,8 @@ CELLDEFS = {
     "dl1": (lambda: dlite("dl1", 2, 1), "dlite_sf", {}),
     "dl2": (lambda: dlite("dl2", 1, 2), "dlite_sf", {}),
     "dl3": (lambda: dlite("dl3", 1, 4), "dlite_sf", {}),
+    "mos_c8": (lambda: moscap("mos_c8", "n_8_8c"), None, {}),
+    "dl4": (lambda: dlite("dl4", 1, 1, cap="mos_c8"), "dlite_mos", {}),
     "dut_n_s": (lambda: dut("dut_n_s", "n_1_028d", "n"), "dut_n", {"w": "1u", "l": "0.28u"}),
     "dut_n_l": (lambda: dut("dut_n_l", "n_10_1", "n"), "dut_n", {"w": "10u", "l": "1u"}),
     "dut_p_s": (lambda: dut("dut_p_s", "p_1_028", "p"), "dut_p", {"w": "1u", "l": "0.28u"}),
