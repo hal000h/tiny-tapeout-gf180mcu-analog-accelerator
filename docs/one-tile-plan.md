@@ -13,6 +13,28 @@ Still to do: confirm with the organisers that a custom-GDS digital tile is accep
 
 **Risk, flagged before the choice:** C needs new circuits, simulation and layout in about a day. If it isn't verified in time, the fallbacks are B (ring oscillators only) or the 1x2 design on `main`.
 
+## Additions E and F (chosen 2026-12-07)
+
+After C was moved to `main`, the user chose to add both:
+- **E. Capacitor mismatch by frequency.**
+- **F. Dot product read as a time.**
+
+**Risk, flagged before the choice:** F needed a new current source, corner timing simulations and layout, and wasn't expected to be verified before the shuttle closed. The current `main` was the fallback, already submittable.
+
+**As built:** E and F share one array (`cap8`), so the mismatch is measured on the same units that compute the dot product.
+- **Units:** eight MOM units, each with a sample and a share switch onto node y.
+- **On y:** a precharge switch, a ~1 µA mirror sink (`isnk`) and a low-threshold detector (`inv_k`).
+- **E:** one unit on y runs as a relaxation oscillator. The precharge pulse is fixed by a latch and a delay chain in the macro, and it clocks the `uo[3]` divider.
+- **F:** units 0–3 hold X_i AND W_i, and units 4–7 are a fixed offset, so V(y) stays above the detector threshold at S = 0. The time on `uo[2]` steps linearly with S.
+- **Pins:** X on `ui[5:2]`, W on `uio[4:1]`, SAMPLE `uio[5]`, SHARE `uio[6]`, CAP_EN `uio[7]`.
+- **Floorplan:** the VGND stripe moved to the right edge (x = 342.6 µm) so lt4, cap8 and roc fit in one row.
+
+**Verified:**
+- **Blocks:** each new block passes DRC and LVS.
+- **Macro:** DRC 0, LVS match.
+- **Full chip:** Magic DRC 0, LVS match, local TT precheck passes.
+- **Typical simulation:** both experiments work at typical, 27 °C. Corner runs and post-layout extraction were in progress at the time of writing.
+
 ## The constraint that decides it
 
 On GF180, a one-tile (1x1) design can't have analog pins:
