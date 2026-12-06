@@ -8,6 +8,7 @@
 @@CASE@@
 VDD vdd 0 {vdd}
 VRST rstn 0 {vdd}
+VSEL sel 0 {ecase}
 VX01 x01 0 {vdd}
 VX23 x23 0 {vdd*(1-ecase)}
 VW w 0 {vdd*(1-ecase)}
@@ -23,7 +24,8 @@ XTOP 0 vdd 0 0 x01 x01 x23 x23 0 0
 .tran 0.5n 9u 0 2n
 .control
 run
-if ecase > 0.5
+meas tran ec find v(sel) at=0.1u
+if ec > 0.5
   meas tran per10 trig v(xtop.cq) val=1.65 rise=3 targ v(xtop.cq) val=1.65 rise=13
   echo "RESULT case=14 per10=$&per10"
 else
