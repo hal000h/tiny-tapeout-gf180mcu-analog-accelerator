@@ -1,6 +1,6 @@
 # Plan: moving to a one-tile design
 
-Status: **option C chosen (2026-12-06)**, in progress on branch `one-tile-plan`; `main` stays the verified 1x2 design. The TTGF26d deadline is 2026-12-07.
+Status: **option C chosen (2026-12-06) and moved to `main` for submission (2026-12-07)**. `main` was fast-forwarded to `one-tile-plan` because the submission app fetches "the latest build", and its docs don't say it can use another branch. The 1x2 analog design is kept on branch `analog-1x2` and tag `v1x2-analog`, for a later shuttle. The TTGF26d deadline is 2026-12-07.
 
 **Progress (2026-12-06):** C is built and verified locally:
 - **Leakage timers:** simulated over 15 corner/temps, both directions; post-layout within 2 %.
