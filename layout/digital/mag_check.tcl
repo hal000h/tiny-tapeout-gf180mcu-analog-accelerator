@@ -5,13 +5,13 @@ set fi [open dig.def r]; set txt [read $fi]; close $fi
 set fo [open dig_clean.def w]; puts -nonewline $fo [string map {"\\\[" "\[" "\\\]" "\]"} $txt]; close $fo
 def read dig_clean.def
 load dig
-# Label the Metal4 power straps as ports (strap centres from flow.tcl: x = 3.84 and 203.84 um).
+# Label the Metal4 power straps as ports (strap centres from flow.tcl: x = 3.84 and 342.6 um).
 box 3.0um 5um 4.6um 6um
 label VDPWR FreeSans 0.25u -metal4
 port make
 port use power
 port class bidirectional
-box 203.0um 5um 204.6um 6um
+box 341.8um 5um 343.4um 6um
 label VGND FreeSans 0.25u -metal4
 port make
 port use ground
