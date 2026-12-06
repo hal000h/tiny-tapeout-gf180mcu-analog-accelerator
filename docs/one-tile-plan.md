@@ -7,7 +7,9 @@ Status: **option C chosen (2026-12-06)**, in progress on branch `one-tile-plan`;
 - **Top level:** pin-level check passes at 85 °C (all corners).
 - **Full chip (1x1):** Magic DRC 0, LVS match, local TT precheck passes on the digital 1x1 template.
 
-Still to do: confirm with the organisers that a custom-GDS digital tile is accepted, then push and run CI.
+**CI (pushed 2026-12-07, `555ba1f`):** gds, precheck and docs pass. The viewer job fails only because GitHub Pages is disabled, as on `main`.
+
+Still to do: confirm with the organisers that a custom-GDS digital tile is accepted.
 
 **Risk, flagged before the choice:** C needs new circuits, simulation and layout in about a day. If it isn't verified in time, the fallbacks are B (ring oscillators only) or the 1x2 design on `main`.
 
