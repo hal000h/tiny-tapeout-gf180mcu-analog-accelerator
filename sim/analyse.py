@@ -150,7 +150,9 @@ def top(outs, results: Path, name="top"):
                       10: lambda p: abs(p["v_y4"] - 1.0) < 0.01 and p["v_g0"] < 0.1 and p["v_g4"] > 3.2
                                     and 1.5 < p["v_sense"] < 2.3,
                       5: lambda p: 0.4e6 < p["f_uo0"] < 1.5e6,
-                      11: lambda p: 0.6e6 < p["f_uo3"] < 2.5e6 and p["uo0_swing"] < 0.1}
+                      11: lambda p: 0.6e6 < p["f_uo3"] < 2.5e6 and p["uo0_swing"] < 0.1,
+                      14: lambda p: 2e-6 < p["per10"] < 20e-6,
+                      15: lambda p: p["o2_share"] < 0.3 and 0.5e-6 < p["t"] < 6e-6}
                 try:
                     ok = checks[c](p)
                 except KeyError:  # a measurement that ngspice could not make counts as a fail
@@ -353,3 +355,35 @@ def _write(path: Path, rows):
         w.writeheader()
         for r in rows:
             w.writerow({k: (f"{v:.6g}" if isinstance(v, float) else v) for k, v in r.items()})
+
+
+def cap(outs, results: Path):
+    """Capacitor array, one row per corner/temp.
+    Mismatch oscillator: period per unit code (e0..e7, e8 = no unit); d_k = per_k - per_none
+    is proportional to C_k, and the 'e0p' case (every unit's MOM capacitance 1 % larger) gives
+    the measured sensitivity (ideally ~0.0098: the 5 fF unit parasitic doesn't scale). Dot product: time t_S from share to the detector edge, its
+    step per S, and the worst deviation from a straight-line fit, in steps."""
+    pat = re.compile(r"(\w+)=([-+0-9.eE]+)")
+    by = {}
+    for corner, temp, d, stdout in outs:
+        case = d.name.split("_")[1]
+        for l in stdout.splitlines():
+            if l.startswith("RESULT"):
+                by.setdefault((corner, temp), {})[case] = {k: float(v) for k, v in pat.findall(l)}
+    rows = []
+    for (corner, temp), r in by.items():
+        g = lambda c, k: r.get(c, {}).get(k, float("nan"))
+        none = g("e8", "per")
+        dk = [g(f"e{k}", "per") - none for k in range(8)]
+        ts = np.array([g(f"s{n}", "t") for n in range(5)])
+        fit = np.polyfit(range(5), ts, 1) if np.all(np.isfinite(ts)) else (float("nan"), float("nan"))
+        resid = ts - np.polyval(fit, range(5)) if np.all(np.isfinite(ts)) else ts * float("nan")
+        rows.append(dict(corner=corner, temp=temp, per_none_s=none, per_u0_s=g("e0", "per"),
+                         f_u0_hz=1 / g("e0", "per"), d_spread=(max(dk) - min(dk)) / np.mean(dk),
+                         sens_1pct=(g("e0p", "per") - none) / dk[0] - 1, pre_w_s=g("e0", "prew"),
+                         vtop=g("e0", "vtop"),
+                         **{f"t_s{n}": ts[n] for n in range(5)}, step_s=fit[0],
+                         inl_steps=float(np.max(np.abs(resid)) / fit[0]),
+                         **{f"vy_s{n}": g(f"s{n}", "vy") for n in range(5)}))
+    _write(results / "cap.csv", rows)
+    return rows

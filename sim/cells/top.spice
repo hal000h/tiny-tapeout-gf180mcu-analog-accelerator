@@ -5,6 +5,10 @@
 * uo[1] = RO / 2^14; ui[7] = 1: custom-transistor RO, uo[3] = RO / 2^8. rst_n resets both.
 * Leakage timers: ui[0] = F (drive level), ui[1] = S (switches on); uo[4..7] = detectors of
 * timers 0..3 (min-L TG, long-L TG, two TGs in series, NMOS only).
+* Capacitor array (cap8): X[3:0] = ui[5:2], W[3:0] = uio[4:1], SAMPLE = uio[5], SHARE =
+* uio[6], CAP_EN = uio[7]. Dot product: uo[2] = detector (low from SHARE until V(y) falls
+* to its threshold). CAP_EN = 1: mismatch oscillator on unit X[2:0] (none if X[3] = 1),
+* its precharge pulses divided by 2^8 on uo[3] in place of the custom RO. ui[6] is unused.
 * Unused outputs use tie-low cells. The decoder subckts below belong to the 1x2 design and
 * are not instantiated here.
 
@@ -261,13 +265,19 @@ XO qr q vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__buf_2
 XRS uio_in[0] ui_in[7] ren rcen VDPWR VGND rosel
 XRD ren rst_n uo_out[0] uo_out[1] VDPWR VGND ro_div
 XROC rcen rco VDPWR VGND ro_c
-XCDV rco rst_n uo_out[3] VDPWR VGND cdiv
+XCDV cq rst_n uo_out[3] VDPWR VGND cdiv
 * leakage timers (analog area) and their drive / readout (macro)
 XLTD ui_in[0] ui_in[1] tq0 tq1 tq2 tq3 tf ts ts_b uo_out[4] uo_out[5] uo_out[6] uo_out[7]
 + VDPWR VGND ltdec
 XLT tf ts ts_b tq0 tq1 tq2 tq3 VDPWR VGND lt4
+* capacitor array (analog area) and its control (macro); cq clocks the uo[3] divider
+XCPD ui_in[2] ui_in[3] ui_in[4] ui_in[5] uio_in[1] uio_in[2] uio_in[3] uio_in[4]
++ uio_in[5] uio_in[6] uio_in[7] cq8 rco
++ cvin cf0 cf0_b cf1 cf1_b cf2 cf2_b cf3 cf3_b cfo cfo_b ch0 ch0_b ch1 ch1_b ch2 ch2_b ch3 ch3_b ch4 ch4_b ch5 ch5_b ch6 ch6_b ch7 ch7_b cpre cpre_b crun_b
++ cq uo_out[2] VDPWR VGND capdec
+XC8 cvin cf0 cf0_b cf1 cf1_b cf2 cf2_b cf3 cf3_b cfo cfo_b ch0 ch0_b ch1 ch1_b ch2 ch2_b ch3 ch3_b ch4 ch4_b ch5 ch5_b ch6 ch6_b ch7 ch7_b cpre cpre_b crun_b
++ cq8 VDPWR VGND cap8
 * Unused digital outputs: one tie-low cell per pin (shared ties would short ports)
-XT_uo_out2 uo_out[2] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
 XT_uio_out0 uio_out[0] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
 XT_uio_out1 uio_out[1] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel
 XT_uio_out2 uio_out[2] VDPWR VDPWR VGND VGND gf180mcu_fd_sc_mcu7t5v0__tiel

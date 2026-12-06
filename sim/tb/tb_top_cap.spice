@@ -1,0 +1,35 @@
+* Top level (1x1), capacitor array through the real pins; the runner sets ecase:
+*  ecase = 1 (case 14): CAP_EN (uio[7]) = 1, X = 0011 (unit 3): period of the precharge
+*    pulses that clock the uo[3] divider (cq), over 10 periods.
+*  ecase = 0 (case 15): dot product X = 1111, W = 0011 (S = 2): SAMPLE (uio[5]) and SHARE
+*    (uio[6]) reset 0-1 us, sample 1-2 us, share from 2.5 us; time from SHARE rising to uo[2]
+*    rising (uo[2] is low while the shared node discharges to the detector threshold).
+.include header.spice
+@@CASE@@
+VDD vdd 0 {vdd}
+VRST rstn 0 {vdd}
+VX01 x01 0 {vdd}
+VX23 x23 0 {vdd*(1-ecase)}
+VW w 0 {vdd*(1-ecase)}
+VCEN cen 0 {vdd*ecase}
+VSAMP samp 0 pwl(0 {vdd*(1-ecase)} 2u {vdd*(1-ecase)} 2.001u 0)
+VSHR shr 0 pwl(0 {vdd*(1-ecase)} 1u {vdd*(1-ecase)} 1.001u 0 2.5u 0 2.501u {vdd*(1-ecase)})
+XTOP 0 vdd 0 0 x01 x01 x23 x23 0 0
++ o0 o1 o2 o3 o4 o5 o6 o7
++ 0 w w 0 0 samp shr cen
++ ioo0 ioo1 ioo2 ioo3 ioo4 ioo5 ioo6 ioo7
++ oe0 oe1 oe2 oe3 oe4 oe5 oe6 oe7
++ vdd 0 rstn tt_um_hal000h_analog_char
+.tran 0.5n 9u 0 2n
+.control
+run
+if ecase > 0.5
+  meas tran per10 trig v(xtop.cq) val=1.65 rise=3 targ v(xtop.cq) val=1.65 rise=13
+  echo "RESULT case=14 per10=$&per10"
+else
+  meas tran o2_share find v(o2) at=2.7u
+  meas tran t trig v(shr) val=1.65 rise=1 targ v(o2) val=1.65 rise=1 td=2.6u
+  echo "RESULT case=15 t=$&t o2_share=$&o2_share"
+end
+.endc
+.end

@@ -1,0 +1,33 @@
+* Capacitor array (cap8 + capdec), one case per run (the runner fills in the case's .param line):
+*  E cases (cen = 1): x = unit code (8 = none; e0p = code 0 with 1 % more unit capacitance). Period of the precharge pulse (pre), 3rd to 13th rising edge.
+*  F cases (fmode = 1, x = 1111, w with S ones): reset 0-1 us (samp + shr), sample 1-2 us,
+*   share from 2.5 us. t = shr rising to q rising (y down to the detector threshold).
+* vy = V(y) just after sharing (expected VDD * (S + 4) / 8, less the parasitic load).
+.include header.spice
+@@CASE@@
+Vdd vdd 0 {vdd}
+Vcen cen 0 {vdd*cen}
+Vx0 x0 0 {vdd*x0}
+Vx1 x1 0 {vdd*x1}
+Vx2 x2 0 {vdd*x2}
+Vx3 x3 0 {vdd*x3}
+Vw0 w0 0 {vdd*w0}
+Vw1 w1 0 {vdd*w1}
+Vw2 w2 0 {vdd*w2}
+Vw3 w3 0 {vdd*w3}
+Vsamp samp 0 pwl(0 {vdd*fmode} 2u {vdd*fmode} 2.001u 0)
+Vshr shr 0 pwl(0 {vdd*fmode} 1u {vdd*fmode} 1.001u 0 2.5u 0 2.501u {vdd*fmode})
+XC x0 x1 x2 x3 w0 w1 w2 w3 samp shr cen q 0 vin f0 f0_b f1 f1_b f2 f2_b f3 f3_b fo fo_b h0 h0_b h1 h1_b h2 h2_b h3 h3_b h4 h4_b h5 h5_b h6 h6_b h7 h7_b pre pre_b run_b cq o2 vdd 0 capdec
+XA vin f0 f0_b f1 f1_b f2 f2_b f3 f3_b fo fo_b h0 h0_b h1 h1_b h2 h2_b h3 h3_b h4 h4_b h5 h5_b h6 h6_b h7 h7_b pre pre_b run_b q vdd 0 cap8 cu={cu}
+.tran 0.5n 9u 0 2n
+.control
+run
+meas tran per trig v(pre) val=1.65 rise=3 targ v(pre) val=1.65 rise=13
+meas tran t trig v(shr) val=1.65 rise=1 targ v(q) val=1.65 rise=1 td=2.6u
+meas tran vy find v(xa.y) at=2.56u
+meas tran prew trig v(pre) val=1.65 rise=3 targ v(pre) val=1.65 fall=3
+meas tran vtop max v(xa.y) from=7u to=9u
+meas tran vbot min v(xa.y) from=7u to=9u
+echo RESULT per=$&per t=$&t vy=$&vy prew=$&prew vtop=$&vtop vbot=$&vbot
+.endc
+.end

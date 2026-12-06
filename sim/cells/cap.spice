@@ -1,0 +1,144 @@
+* Capacitor array read by time (1x1 tile): one array of eight MOM units u0..u7 serves two
+* experiments, both read on digital pins.
+*  - Mismatch (E): one unit at a time is joined to node y (share switch h_k), and y runs as
+*    a relaxation oscillator: precharged to VDD (switch pre), then discharged by the constant
+*    current sink until the detector q flips, which restarts the precharge (through the
+*    digital block). The period is C * (VDD - V_q) / I plus a fixed part, so the periods of
+*    the eight units, less the period with no unit, compare their capacitances.
+*  - Dot product (F): units 0..3 are sampled from vin through f_k (VDD where x_k AND w_k,
+*    after a reset to 0 V), units 4..7 always (fo); all eight are then shared onto y:
+*    V(y) = VDD * (S + 4) / 8. The offset units keep V(y) above the detector threshold for
+*    S = 0. The sink discharges y, and the time until q rises grows linearly with S.
+* The detector is skewed low (NMOS 4 um, PMOS 1 um) so the discharge runs well below the
+* lowest shared level (VDD / 2).
+.subckt cap8 vin f0 f0_b f1 f1_b f2 f2_b f3 f3_b fo fo_b h0 h0_b h1 h1_b h2 h2_b h3 h3_b
++ h4 h4_b h5 h5_b h6 h6_b h7 h7_b pre pre_b run_b q vdd vss cu=238f cp=5f
+XF0 vin u0 f0 f0_b vdd vss tg wn=1u wp=2u l=0.28u
+XF1 vin u1 f1 f1_b vdd vss tg wn=1u wp=2u l=0.28u
+XF2 vin u2 f2 f2_b vdd vss tg wn=1u wp=2u l=0.28u
+XF3 vin u3 f3 f3_b vdd vss tg wn=1u wp=2u l=0.28u
+XF4 vin u4 fo fo_b vdd vss tg wn=1u wp=2u l=0.28u
+XF5 vin u5 fo fo_b vdd vss tg wn=1u wp=2u l=0.28u
+XF6 vin u6 fo fo_b vdd vss tg wn=1u wp=2u l=0.28u
+XF7 vin u7 fo fo_b vdd vss tg wn=1u wp=2u l=0.28u
+XH0 u0 y h0 h0_b vdd vss tg wn=1u wp=2u l=0.28u
+XH1 u1 y h1 h1_b vdd vss tg wn=1u wp=2u l=0.28u
+XH2 u2 y h2 h2_b vdd vss tg wn=1u wp=2u l=0.28u
+XH3 u3 y h3 h3_b vdd vss tg wn=1u wp=2u l=0.28u
+XH4 u4 y h4 h4_b vdd vss tg wn=1u wp=2u l=0.28u
+XH5 u5 y h5 h5_b vdd vss tg wn=1u wp=2u l=0.28u
+XH6 u6 y h6 h6_b vdd vss tg wn=1u wp=2u l=0.28u
+XH7 u7 y h7 h7_b vdd vss tg wn=1u wp=2u l=0.28u
+C0 u0 vss {cu}
+C1 u1 vss {cu}
+C2 u2 vss {cu}
+C3 u3 vss {cu}
+C4 u4 vss {cu}
+C5 u5 vss {cu}
+C6 u6 vss {cu}
+C7 u7 vss {cu}
+CP0 u0 vss {cp}
+CP1 u1 vss {cp}
+CP2 u2 vss {cp}
+CP3 u3 vss {cp}
+CP4 u4 vss {cp}
+CP5 u5 vss {cp}
+CP6 u6 vss {cp}
+CP7 u7 vss {cp}
+XP vdd y pre pre_b vdd vss tg wn=1u wp=2u l=0.28u
+XI y run_b vdd vss isnk
+XD y q vdd vss inv_c wn=4u wp=1u
+.ends
+
+* Constant-current sink, on while run_b = 0: a long PMOS sets the reference through the
+* diode M1 (2/4 um), mirrored 2:1 by M2 (1/4 um). MR holds the mirror gate at 0 V while off.
+.subckt isnk out run_b vdd vss
+XMP b run_b vdd vdd pmos3 w=0.3u l=10u
+XM1 b b vss vss nmos3 w=2u l=4u
+XM2 out b vss vss nmos3 w=1u l=4u
+XMR b run_b vss vss nmos3 w=1u l=0.28u
+.ends
+
+* Control of cap8 in the digital block. Pins: x0..x3 (also the mismatch unit select), w0..w3,
+* samp, shr (dot-product phases: samp+shr = reset to 0 V, samp = sample, shr = share and run
+* the sink), cen (mismatch oscillator on; the dot-product phases are then ignored), q (the
+* detector), rco (custom RO). Outputs: the switch enables, pre/pre_b (precharge), run_b, cq
+* (the precharge pulse while cen, else rco: the clock of the uo[3] divider) and o2 (q to
+* uo[2]). Mismatch select: unit x[2:0] while x3 = 0; none while x3 = 1.
+* Precharge: q (y below the detector threshold) sets a NOR latch (pl), and pl delayed by six
+* dlyd cells (~20 ns) resets it, so every precharge pulse lasts the same fixed time, long
+* enough to settle y fully, however slowly q rises. The switch is driven from pl through a
+* dlyb cell: the latch has settled before the precharge can raise y (and drop q) again,
+* otherwise the loop y -> q -> precharge found an analog balance with y held near the
+* threshold.
+.subckt capdec x0 x1 x2 x3 w0 w1 w2 w3 samp shr cen q rco vin f0 f0_b f1 f1_b f2 f2_b f3 f3_b
++ fo fo_b h0 h0_b h1 h1_b h2 h2_b h3 h3_b h4 h4_b h5 h5_b h6 h6_b h7 h7_b pre pre_b run_b cq o2
++ vdd vss
+XNCEN cen ncen vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XNSHR shr nshr vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XNSMP samp nsamp vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XVIN samp nshr vin vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_2
+XFO samp ncen fo vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+XFOB fo fo_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XP0 x0 w0 p0 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+XG0 shr p0 g0 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__or2_1
+XF0 samp ncen g0 f0 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XFB0 f0 f0_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XP1 x1 w1 p1 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+XG1 shr p1 g1 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__or2_1
+XF1 samp ncen g1 f1 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XFB1 f1 f1_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XP2 x2 w2 p2 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+XG2 shr p2 g2 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__or2_1
+XF2 samp ncen g2 f2 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XFB2 f2 f2_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XP3 x3 w3 p3 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+XG3 shr p3 g3 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__or2_1
+XF3 samp ncen g3 f3 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XFB3 f3 f3_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XNX0 x0 nx0 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XNX1 x1 nx1 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XNX2 x2 nx2 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XNX3 x3 nx3 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XES cen nx3 esel vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+XFSH shr ncen fshr vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+XS0 esel nx2 nx1 nx0 s0 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and4_1
+XH0 fshr s0 h0 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__or2_1
+XHB0 h0 h0_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XS1 esel nx2 nx1 x0 s1 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and4_1
+XH1 fshr s1 h1 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__or2_1
+XHB1 h1 h1_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XS2 esel nx2 x1 nx0 s2 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and4_1
+XH2 fshr s2 h2 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__or2_1
+XHB2 h2 h2_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XS3 esel nx2 x1 x0 s3 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and4_1
+XH3 fshr s3 h3 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__or2_1
+XHB3 h3 h3_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XS4 esel x2 nx1 nx0 s4 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and4_1
+XH4 fshr s4 h4 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__or2_1
+XHB4 h4 h4_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XS5 esel x2 nx1 x0 s5 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and4_1
+XH5 fshr s5 h5 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__or2_1
+XHB5 h5 h5_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XS6 esel x2 x1 nx0 s6 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and4_1
+XH6 fshr s6 h6 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__or2_1
+XHB6 h6 h6_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XS7 esel x2 x1 x0 s7 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and4_1
+XH7 fshr s7 h7 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__or2_1
+XHB7 h7 h7_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XFR shr nsamp ncen frun vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and3_1
+XRUN frun cen run_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__nor2_1
+XQS cen q qs vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__and2_1
+XL1 qs pl pl_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__nor2_1
+XL2 rr pl_b pl vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__nor2_1
+XD1 pl rd1 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__dlyd_1
+XD2 rd1 rd2 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__dlyd_1
+XD3 rd2 rd3 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__dlyd_1
+XD4 rd3 rd4 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__dlyd_1
+XD5 rd4 rd5 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__dlyd_1
+XD6 rd5 rr vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__dlyd_1
+XPD pl pre vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__dlyb_1
+XPB pre pre_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XCQ rco pre cen cq vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__mux2_2
+XO2 q o2 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__buf_2
+.ends

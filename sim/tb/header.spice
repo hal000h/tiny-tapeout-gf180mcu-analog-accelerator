@@ -13,6 +13,7 @@
 .include ../cells/cim.spice
 .include ../cells/ret.spice
 .include ../cells/lt.spice
+.include ../cells/cap.spice
 .include ../cells/mma.spice
 .include ../cells/sa.spice
 .include ../cells/devs.spice
