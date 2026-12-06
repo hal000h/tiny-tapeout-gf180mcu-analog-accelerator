@@ -37,6 +37,9 @@ jobs:
   viewer:
     needs: gds
     runs-on: ubuntu-24.04
+    # the GDS viewer deploys to GitHub Pages, which this repo doesn't enable; its
+    # failure must not fail the workflow the submission app checks
+    continue-on-error: true
     permissions:
       pages: write      # to deploy to Pages
       id-token: write   # to verify the deployment originates from an appropriate source
