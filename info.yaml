@@ -1,9 +1,9 @@
 # Tiny Tapeout project information
 project:
-  title:        "GF180 leakage timers and ring oscillators"      # Project title
+  title:        "GF180 capacitor array, leakage timers and ring oscillators"      # Project title
   author:       "hal000h"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "Switch leakage timed on digital pins (four switch types, both directions) and a std-cell vs custom-transistor ring oscillator"      # One line description of what your project does
+  description:  "Analog experiments read on digital pins: a MOM capacitor array (unit mismatch by oscillator period, 4-input charge-sharing dot product by time), switch leakage timers, and std-cell vs custom-transistor ring oscillators"      # One line description of what your project does
   language:     "Analog" # other examples include Verilog, Amaranth, VHDL, etc
   clock_hz:     0       # Clock frequency in Hz (or 0 if not applicable)
 
@@ -27,18 +27,18 @@ pinout:
   # Inputs
   ui[0]: "Timer F: drive level"
   ui[1]: "Timer S: switches on"
-  ui[2]: ""
-  ui[3]: ""
-  ui[4]: ""
-  ui[5]: ""
+  ui[2]: "X0 (dot-product input; mismatch unit select bit 0)"
+  ui[3]: "X1 (dot-product input; mismatch unit select bit 1)"
+  ui[4]: "X2 (dot-product input; mismatch unit select bit 2)"
+  ui[5]: "X3 (dot-product input; mismatch: 1 = no unit)"
   ui[6]: ""
   ui[7]: "RO select: 0 = std-cell RO, 1 = custom RO"
 
   # Outputs
   uo[0]: "Std-cell RO / 256"
   uo[1]: "Std-cell RO / 16384"
-  uo[2]: ""
-  uo[3]: "Custom RO / 256"
+  uo[2]: "Dot product: 0 from SHARE until the shared node falls to threshold"
+  uo[3]: "Custom RO / 256, or mismatch oscillator / 256 while CAP_EN"
   uo[4]: "Timer 0 (min-L TG): 1 = hold node below mid-rail"
   uo[5]: "Timer 1 (long-L TG): 1 = hold node below mid-rail"
   uo[6]: "Timer 2 (two TGs in series): 1 = hold node below mid-rail"
@@ -46,13 +46,13 @@ pinout:
 
   # Bidirectional pins
   uio[0]: "RO_EN (input)"
-  uio[1]: ""
-  uio[2]: ""
-  uio[3]: ""
-  uio[4]: ""
-  uio[5]: ""
-  uio[6]: ""
-  uio[7]: ""
+  uio[1]: "W0 (input)"
+  uio[2]: "W1 (input)"
+  uio[3]: "W2 (input)"
+  uio[4]: "W3 (input)"
+  uio[5]: "SAMPLE (input)"
+  uio[6]: "SHARE (input)"
+  uio[7]: "CAP_EN: mismatch oscillator on (input)"
 
   # Analog pins - make sure to also set "analog_pins" above, else the pins won't be connected
   ua[0]: ""

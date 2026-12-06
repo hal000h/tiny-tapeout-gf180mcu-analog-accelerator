@@ -4,9 +4,10 @@
 
 Floorplan (um): digital macro across the top; below it a routing channel with a VDD bus
 and one metal3 track per net between the macro and the analog blocks; under the channel
-one row, aligned on a shared vss rail: lt4 (leakage timers) and roc (custom RO), left of
-the VGND stripe. VDPWR / VGND are full-height metal4 stripes at x = 3.84 and 203.84 um
-(the macro's own straps continue them); TT requires them within 10 um of both edges.
+one row, aligned on a shared vss rail: lt4 (leakage timers), cap8 (capacitor array) and
+roc (custom RO), between the power stripes. VDPWR / VGND are full-height metal4 stripes at
+x = 3.84 and 342.6 um (the macro's own straps continue them; VGND sits right of the last
+top pin so the row can use the whole width); TT requires them within 10 um of both edges.
 
 Nets drop from their track to their block port: metal2 ports through a metal4 antenna
 hop then metal2 (as in top.py); metal3 ports the same plus a via2; the metal4 f bus of
@@ -29,15 +30,20 @@ TOP, TT, DIG, um = T.TOP, T.TT, T.DIG, T.um
 U = T.U
 TILE_H = 160.72
 MACRO_Y = um(TILE_H - T.MACRO_H)
-VDPWR_X, VGND_X = T.VDPWR_X, T.VGND_X
+VDPWR_X, VGND_X = T.VDPWR_X, um(342.6)     # as flow.tcl's straps
 TRACK_PITCH, JUMP = T.TRACK_PITCH, T.JUMP
-ROW = [("lt4", 8.0), ("roc", None)]
+ROW = [("lt4", 8.0), ("cap8", None), ("roc", None)]
 ROW_GAP = um(4.0)
 
 # macro pin <-> (block, port)
 NETS = {"tf": ("lt4", "f"), "ts": ("lt4", "s"), "ts_b": ("lt4", "s_b"),
         **{f"tq{k}": ("lt4", f"q{k}") for k in range(4)},
-        "rcen": ("roc", "en"), "rco": ("roc", "out")}
+        "rcen": ("roc", "en"), "rco": ("roc", "out"),
+        "cvin": ("cap8", "vin"), "cfo": ("cap8", "fo"), "cfo_b": ("cap8", "fo_b"),
+        **{f"cf{k}{t}": ("cap8", f"f{k}{t}") for k in range(4) for t in ("", "_b")},
+        **{f"ch{k}{t}": ("cap8", f"h{k}{t}") for k in range(8) for t in ("", "_b")},
+        "cpre": ("cap8", "pre"), "cpre_b": ("cap8", "pre_b"), "crun_b": ("cap8", "run_b"),
+        "cq8": ("cap8", "q")}
 
 Y_PIN = MACRO_Y + um(0.26)
 TRACK0 = Y_PIN - um(0.7) - (len(NETS) - 1) * TRACK_PITCH
