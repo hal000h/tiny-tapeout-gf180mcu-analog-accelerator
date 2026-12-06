@@ -1,17 +1,17 @@
 # Tiny Tapeout project information
 project:
-  title:        "GF180 analog characterisation: switched-capacitor charge sharing"      # Project title
+  title:        "GF180 leakage timers and ring oscillators"      # Project title
   author:       "hal000h"      # Your name
   discord:      ""      # Your discord username, for communication and automatically assigning you a Tapeout role (optional)
-  description:  "Charge-sharing MOM capacitor cells and a 4-input dot product with follower readout, Kelvin test transistors, pad loopback, ring oscillator"      # One line description of what your project does
+  description:  "Switch leakage timed on digital pins (four switch types, both directions) and a std-cell vs custom-transistor ring oscillator"      # One line description of what your project does
   language:     "Analog" # other examples include Verilog, Amaranth, VHDL, etc
   clock_hz:     0       # Clock frequency in Hz (or 0 if not applicable)
 
   # How many tiles your design occupies? A single tile is about 340x160 uM.
-  tiles: "1x2"          # Valid values for analog projects: 1x2, 2x2, 3x2, 4x2
+  tiles: "1x1"          # Digital tile: GF180 has no 1x1 analog template
 
   # How many analog pins does your project use?
-  analog_pins: 2        # Valid values: 0 to 6
+  analog_pins: 0        # Valid values: 0 to 6
   uses_vapwr: false     # Set to true if your project uses the second analog power supply (VAPWR) in addition to VDPWR (3.3V)
 
   # Your top module name must start with "tt_um_". Make it unique by including your github username:
@@ -25,38 +25,38 @@ project:
 # This section is for the datasheet/website. Use descriptive names (e.g., RX, TX, MOSI, SCL, SEG_A, etc.).
 pinout:
   # Inputs
-  ui[0]: "MODE[0]"
-  ui[1]: "MODE[1]"
-  ui[2]: "MODE[2]"
-  ui[3]: "SEL[0]"
-  ui[4]: "SEL[1]"
-  ui[5]: "SAMPLE; MODE 7: comparator clock"
-  ui[6]: "SHARE"
-  ui[7]: "X[0]; RO select: 0 = std-cell RO, 1 = custom RO"
+  ui[0]: "Timer F: drive level"
+  ui[1]: "Timer S: switches on"
+  ui[2]: ""
+  ui[3]: ""
+  ui[4]: ""
+  ui[5]: ""
+  ui[6]: ""
+  ui[7]: "RO select: 0 = std-cell RO, 1 = custom RO"
 
   # Outputs
-  uo[0]: "RO / 256"
-  uo[1]: "RO / 16384"
-  uo[2]: "Comparator out: 1 = FORCE > SENSE (MODE 7)"
+  uo[0]: "Std-cell RO / 256"
+  uo[1]: "Std-cell RO / 16384"
+  uo[2]: ""
   uo[3]: "Custom RO / 256"
-  uo[4]: ""
-  uo[5]: ""
-  uo[6]: ""
-  uo[7]: ""
+  uo[4]: "Timer 0 (min-L TG): 1 = hold node below mid-rail"
+  uo[5]: "Timer 1 (long-L TG): 1 = hold node below mid-rail"
+  uo[6]: "Timer 2 (two TGs in series): 1 = hold node below mid-rail"
+  uo[7]: "Timer 3 (NMOS only): 1 = hold node below mid-rail"
 
   # Bidirectional pins
   uio[0]: "RO_EN (input)"
-  uio[1]: "X[1]; MODE 3: 1 = MOS-cap cell; MODE 5: slot bit 2; MODE 6: 0 = retention, 1 = mismatch (input)"
-  uio[2]: "X[2]; MODE 6 mismatch: unit bit 2 (input)"
-  uio[3]: "X[3]; MODE 6 mismatch: ALL (input)"
-  uio[4]: "W[0] (input)"
-  uio[5]: "W[1] (input)"
-  uio[6]: "W[2] (input)"
-  uio[7]: "W[3] (input)"
+  uio[1]: ""
+  uio[2]: ""
+  uio[3]: ""
+  uio[4]: ""
+  uio[5]: ""
+  uio[6]: ""
+  uio[7]: ""
 
   # Analog pins - make sure to also set "analog_pins" above, else the pins won't be connected
-  ua[0]: "FORCE (analog in)"
-  ua[1]: "SENSE (analog out)"
+  ua[0]: ""
+  ua[1]: ""
   ua[2]: ""
   ua[3]: ""
   ua[4]: ""

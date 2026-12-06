@@ -1,6 +1,15 @@
 # Plan: moving to a one-tile design
 
-Status: plan only, nothing changed yet. Branch `one-tile-plan`, written 2026-12-06. The TTGF26d deadline is 2026-12-07.
+Status: **option C chosen (2026-12-06)**, in progress on branch `one-tile-plan`; `main` stays the verified 1x2 design. The TTGF26d deadline is 2026-12-07.
+
+**Progress (2026-12-06):** C is built and verified locally:
+- **Leakage timers:** simulated over 15 corner/temps, both directions; post-layout within 2 %.
+- **Top level:** pin-level check passes at 85 °C (all corners).
+- **Full chip (1x1):** Magic DRC 0, LVS match, local TT precheck passes on the digital 1x1 template.
+
+Still to do: confirm with the organisers that a custom-GDS digital tile is accepted, then push and run CI.
+
+**Risk, flagged before the choice:** C needs new circuits, simulation and layout in about a day. If it isn't verified in time, the fallbacks are B (ring oscillators only) or the 1x2 design on `main`.
 
 ## The constraint that decides it
 
@@ -33,7 +42,15 @@ Area alone isn't the problem. The analog blocks take about 25,800 µm² and a 1x
 
 If it has to be free, choose **B**. Keep main as the 1x2 design, so the analog chip can go on a later shuttle (D).
 
-## Steps for B (if chosen)
+## C as built: leakage timers
+
+Four timers, one per switch type from the retention cells (min-L TG, long-L TG, two TGs in series, NMOS only). Each samples a ~238 fF MOM unit through its switch from a node F driven on-chip from a `ui` pin. A custom inverter on the unit detects mid-rail and drives `uo[4..7]` through the digital block.
+- **Falling:** F = 1, switches on (the unit charges to VDD); switches off; F = 0. Leakage through the open switch, with V_gs = 0, discharges the unit, and the time to the detector's flip is C·ΔV/I_leak.
+- **Rising:** the same with F swapped (charge to 0, then F = 1).
+
+Heating the board shows the strong temperature dependence. The two ring oscillators stay as in B.
+
+## Steps for B (and the parts C shares)
 
 1. **Project settings:**
    - `info.yaml`: `tiles: "1x1"`, `analog_pins: 0`, delete the `ua[]` pin descriptions, rewrite the title and description around the two ROs.
