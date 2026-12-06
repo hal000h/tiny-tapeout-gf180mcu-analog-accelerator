@@ -1,0 +1,41 @@
+* Leakage timers: sample every hold node from f with the switches on, open them at 2 us,
+* flip f at 3 us, then time each detector edge (q_k crossing mid-rail). dir = 0: sample
+* VDD, then f = 0 (leakage pulls h down); dir = 1: sample 0, then f = VDD (pulls h up).
+* Times beyond 1000 s are reported as missing.
+.include header.spice
+.param dir=0 tr=1n
+VDD vdd 0 {vdd}
+VF f 0 pwl(0 {(1-dir)*vdd} 3u {(1-dir)*vdd} {3u+tr} {dir*vdd})
+VS s 0 pwl(0 {vdd} 2u {vdd} {2u+tr} 0)
+VSB s_b 0 pwl(0 0 2u 0 {2u+tr} {vdd})
+XT f s s_b q0 q1 q2 q3 vdd 0 lt4
+.control
+* two runs per direction: a 1 ms maximum step to 30 s for the fast timers (a 1 s step
+* overestimated them by up to 25 %), then 0.1 s steps to 1000 s; each time comes from the
+* finer run that reached it
+foreach d 0 1
+  alterparam dir = $d
+  reset
+  tran 1u 30 0 1m
+  meas tran h0i find v(xt.h0) at=2.5u
+  meas tran h3i find v(xt.h3) at=2.5u
+  set h0v = "$&h0i"
+  set h3v = "$&h3i"
+  meas tran f0 when v(q0)=1.65 cross=1
+  meas tran f1 when v(q1)=1.65 cross=1
+  meas tran f2 when v(q2)=1.65 cross=1
+  meas tran f3 when v(q3)=1.65 cross=1
+  set f0v = "$&f0"
+  set f1v = "$&f1"
+  set f2v = "$&f2"
+  set f3v = "$&f3"
+  reset
+  tran 1u 1000 0 0.1
+  meas tran t0 when v(q0)=1.65 cross=1
+  meas tran t1 when v(q1)=1.65 cross=1
+  meas tran t2 when v(q2)=1.65 cross=1
+  meas tran t3 when v(q3)=1.65 cross=1
+  echo "RESULT dir=$d h0i=$h0v h3i=$h3v f0=$f0v f1=$f1v f2=$f2v f3=$f3v t0=$&t0 t1=$&t1 t2=$&t2 t3=$&t3"
+end
+.endc
+.end

@@ -146,6 +146,7 @@ def top(outs, results: Path, name="top"):
                       8: lambda p: 0.5 < p["v_sense"] < 0.85,
                       9: lambda p: abs(p["v_y"] - 1.0) < 0.01 and 1.5 < p["v_sense"] < 2.3,
                       12: lambda p: p["uo2_fgt"] > 3.0 and p["uo2_flt"] < 0.3,
+                      13: lambda p: p["o4_sampled"] < 0.3 and all(1e-4 < p[f"t{k}"] < 30 for k in range(4, 8)),
                       10: lambda p: abs(p["v_y4"] - 1.0) < 0.01 and p["v_g0"] < 0.1 and p["v_g4"] > 3.2
                                     and 1.5 < p["v_sense"] < 2.3,
                       5: lambda p: 0.4e6 < p["f_uo0"] < 1.5e6,
@@ -227,6 +228,26 @@ def sa(outs, results: Path):
                                  correct=hi > 3.0 and lo < 0.3, delay_ns=p.get("tdel", float("nan")) * 1e9,
                                  kick_mV=p["kick_mv"]))
     _write(results / "sa.csv", rows)
+    return rows
+
+
+def lt(outs, results: Path):
+    """Leakage timers: time from release to each detector edge, per direction (falling: sampled
+    VDD then f = 0; rising: sampled 0 then f = VDD). Missing = beyond 1000 s."""
+    pat = re.compile(r"(\w+)=([-+0-9.eE]*)")
+    rows = []
+    for corner, temp, d, stdout in outs:
+        for l in stdout.splitlines():
+            if l.startswith("RESULT"):
+                p = dict(pat.findall(l))
+                f = lambda k: float(p[k]) if p.get(k) else float("nan")
+                def t(k):                     # the fine (30 s) run's value when it reached it
+                    fine = f(f"f{k}")
+                    return fine if fine == fine else f(f"t{k}")
+                rows.append(dict(corner=corner, temp=temp, direction="rising" if p["dir"] == "1" else "falling",
+                                 h0_sampled=f("h0i"), h3_sampled=f("h3i"),
+                                 **{f"t{k}_s": t(k) for k in range(4)}))
+    _write(results / "lt.csv", rows)
     return rows
 
 

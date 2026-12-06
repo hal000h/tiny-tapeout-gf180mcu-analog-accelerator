@@ -36,7 +36,7 @@ XTOP 0 vdd u0 u1 u2 u3 u4 u5 u6 u7
 + io0 0 0 0 0 0 0 0
 + ioo0 ioo1 ioo2 ioo3 ioo4 ioo5 ioo6 ioo7
 + oe0 oe1 oe2 oe3 oe4 oe5 oe6 oe7
-+ f s a2 a3 a4 a5 a6 a7 vdd 0 rstn tt_um_hal000h_analog_char
++ vdd 0 rstn tt_um_hal000h_analog_char
 .control
 alterparam roen = 1
 reset

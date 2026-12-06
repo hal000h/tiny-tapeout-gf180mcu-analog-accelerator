@@ -1,0 +1,39 @@
+* Leakage timers (1x1 tile): the retention cells with an on-chip drive and a digital
+* readout. Four hold nodes h_k, each a MOM unit sampled from f (driven from a ui pin by the
+* digital block) through a different switch:
+*   t0: minimum-length TG (1/2 um, L 0.28)   t1: long-channel TG (1/2 um, L 1)
+*   t2: two minimum-length TGs in series     t3: NMOS-only switch (1 um, L 0.28)
+* A custom inverter on each h_k (q_k = not h_k) flags the mid-rail crossing. Sample with
+* the switches on, open them, flip f: the open switch's leakage alone moves h_k, and the
+* time to q_k's edge is C * dV / I_leak.
+.subckt lt4 f s s_b q0 q1 q2 q3 vdd vss cu=238f cp=5f
+XS0 f h0 s s_b vdd vss tg wn=1u wp=2u l=0.28u
+XS1 f h1 s s_b vdd vss tg wn=1u wp=2u l=1u
+XS2A f m2 s s_b vdd vss tg wn=1u wp=2u l=0.28u
+XS2B m2 h2 s s_b vdd vss tg wn=1u wp=2u l=0.28u
+XS3 f s h3 vss nmos3 w=1u l=0.28u
+C0 h0 vss {cu}
+C1 h1 vss {cu}
+C2 h2 vss {cu}
+C3 h3 vss {cu}
+CP0 h0 vss {cp}
+CP1 h1 vss {cp}
+CP2 h2 vss {cp}
+CP3 h3 vss {cp}
+XD0 h0 q0 vdd vss inv_c
+XD1 h1 q1 vdd vss inv_c
+XD2 h2 q2 vdd vss inv_c
+XD3 h3 q3 vdd vss inv_c
+.ends
+
+* Timer control and readout in the digital block: f and the switch enables from ui pins,
+* detector outputs buffered to uo[4..7].
+.subckt ltdec tf ts q0 q1 q2 q3 f s s_b o4 o5 o6 o7 vdd vss
+XF tf f vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__buf_2
+XS ts s vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__buf_2
+XSB ts s_b vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__inv_1
+XO4 q0 o4 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__buf_2
+XO5 q1 o5 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__buf_2
+XO6 q2 o6 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__buf_2
+XO7 q3 o7 vdd vdd vss vss gf180mcu_fd_sc_mcu7t5v0__buf_2
+.ends

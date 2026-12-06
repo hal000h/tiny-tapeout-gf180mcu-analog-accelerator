@@ -1,0 +1,27 @@
+* Top level (1x1), leakage timers through the real pins: ui[1] (S) on, ui[0] (F) high
+* samples every hold node to VDD; S off at 2 us, F low at 3 us; then each detector's edge on
+* uo[4..7] (rising: the hold node fell below the inverter's threshold). Run hot (85 C), where
+* every timer fires within seconds. No rshunt: 1 Tohm to ground would leak ~1.6 pA, as much
+* as the switches being timed.
+.include header.spice
+.param tr=1n
+VDD vdd 0 {vdd}
+VU0 u0 0 pwl(0 {vdd} 3u {vdd} {3u+tr} 0)
+VU1 u1 0 pwl(0 {vdd} 2u {vdd} {2u+tr} 0)
+VRST rstn 0 {vdd}
+XTOP 0 vdd u0 u1 0 0 0 0 0 0
++ o0 o1 o2 o3 o4 o5 o6 o7
++ 0 0 0 0 0 0 0 0
++ ioo0 ioo1 ioo2 ioo3 ioo4 ioo5 ioo6 ioo7
++ oe0 oe1 oe2 oe3 oe4 oe5 oe6 oe7
++ vdd 0 rstn tt_um_hal000h_analog_char
+.control
+tran 1u 30 0 0.05
+meas tran t4 when v(o4)=1.65 rise=1
+meas tran t5 when v(o5)=1.65 rise=1
+meas tran t6 when v(o6)=1.65 rise=1
+meas tran t7 when v(o7)=1.65 rise=1
+meas tran o4i find v(o4) at=2.5u
+echo "RESULT case=13 t4=$&t4 t5=$&t5 t6=$&t6 t7=$&t7 o4_sampled=$&o4i"
+.endc
+.end

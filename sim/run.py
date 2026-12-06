@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run sim/tb testbenches across gf180mcuD corners and temperatures.
 
-Usage: python run.py {ron,dlite,sf,devs,ro,top,top_ro,cim,ret,devs2,mma,dlmos,roc,sa} [--quick] [--corners ff,ss] [--temps 27,85] [--no-run]
+Usage: python run.py {ron,dlite,sf,devs,ro,top,top_ro,cim,ret,devs2,mma,dlmos,roc,sa,lt,top_lt} [--quick] [--corners ff,ss] [--temps 27,85] [--no-run]
 Writes raw ngspice logs to sim/work/ and CSV/PNG results to sim/results/.
 --quick runs only the typical corner at 27 C; --corners/--temps pick a subset;
 --no-run re-analyses the logs already in work/ without simulating.
@@ -54,7 +54,7 @@ def run(tb: str, corner: str, temp: int) -> tuple[str, int, Path, str]:
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("tb", choices=["ron", "dlite", "sf", "devs", "ro", "top", "top_ro", "cim", "ret", "devs2", "mma", "dlmos", "roc", "sa"])
+    ap.add_argument("tb", choices=["ron", "dlite", "sf", "devs", "ro", "top", "top_ro", "cim", "ret", "devs2", "mma", "dlmos", "roc", "sa", "lt", "top_lt"])
     ap.add_argument("--quick", action="store_true")
     ap.add_argument("--corners", default=",".join(CORNERS))
     ap.add_argument("--temps", default=",".join(map(str, TEMPS)))
@@ -72,8 +72,8 @@ def main():
         with ThreadPoolExecutor(max_workers=os.cpu_count()) as ex:
             outs = list(ex.map(lambda ct: run(a.tb, *ct), combos))
     import analyse
-    if a.tb == "top_ro":
-        analyse.top(outs, RESULTS, name="top_ro")
+    if a.tb in ("top_ro", "top_lt"):
+        analyse.top(outs, RESULTS, name=a.tb)
     else:
         getattr(analyse, a.tb)(outs, RESULTS)
 
