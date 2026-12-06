@@ -534,18 +534,20 @@ def moscap(name, dev):
     return c.save()
 
 
-def inv_d(name):
-    """Detector inverter (sim inv_c, NMOS 1/0.28, PMOS 2/0.28 um): one column like a roc
-    stage. NMOS above the vss tap rail, PMOS under the vdd tap rail, gate contacts facing
-    and joined on metal1 with a jog left to the input via; drains joined on metal2.
+def inv_d(name, nd="n_1_028i", pd="p_2_028i"):
+    """Detector inverter (sim inv_c; default NMOS 1/0.28, PMOS 2/0.28 um): one column like a
+    roc stage. NMOS above the vss tap rail, PMOS under the vdd tap rail, gate contacts facing
+    (0.49 um apart, whatever the device heights) and joined on metal1 with a jog left to the
+    input via; drains joined on metal2.
     Ports: a (input: via1 / metal2 pad), y (output: metal2, PMOS drain), vdd, vss.
     """
     c = Cell(name)
-    nd, pd = "n_1_028i", "p_2_028i"
-    nb, pb = dv.terminals(nd)["bbox"], dv.terminals(pd)["bbox"]
+    tn, tp = dv.terminals(nd), dv.terminals(pd)
+    nb, pb = tn["bbox"], tp["bbox"]
     nbot = TAP_H + 200
-    ptop = nbot + 1400
-    y_in = nbot + 570
+    gny = nbot - nb[1] + ctr(tn["gate"][0])[1]
+    ptop = gny + 490 + pb[3] - ctr(tp["gate"][0])[1]
+    y_in = gny + 246
     y_vdd = ptop + 200 + TAP_H
     n = c.use(nd, 0, nbot - nb[1], "XN"); p = c.use(pd, 0, ptop - pb[3], "XP")
     (gnx, gny), (gpx, gpy) = ctr(n["gate"][0]), ctr(p["gate"][0])
@@ -561,9 +563,82 @@ def inv_d(name):
     x0, x1 = -300, 300
     c.tap_row("psub", x0, x1, 0)
     c.tap_row("nsub", x0, x1, y_vdd)
-    c.rect("nwell", x0 - TAP_H - 150, ptop - 708 - 20, x1 + TAP_H + 150, y_vdd + TAP_H + 150)
+    c.rect("nwell", x0 - TAP_H - 150, ptop - (pb[3] - pb[1]) - 20, x1 + TAP_H + 150, y_vdd + TAP_H + 150)
     c.port("a", "metal2", -120, y_in)
     c.port("y", "metal2", xd_p, yd_p)
+    c.port("vdd", "metal1", x0 + 60, y_vdd, "power")
+    c.port("vss", "metal1", x0 + 60, 0, "ground")
+    return c.save()
+
+
+def isnk(name):
+    """Constant-current sink (sim isnk): reference PMOS MP (0.3/10 um, gate run_b) into the
+    diode M1 (2/4 um), mirrored by M2 (1/4 um, drain = out); MR (1/0.28 um, gate run_b)
+    grounds the mirror gate b while off.
+
+    NMOS row (MR, M1, M2) on a vss tap rail, MP above under a vdd tap rail in its n-well.
+    Metal3 inside: b at y_b (MR and M1 drains, both mirror gates, MP drain), run_b at y_r
+    (MR and MP gates). out and run_b leave on metal2 to the top edge.
+    Ports: out, run_b (metal2, top), vdd, vss.
+    """
+    c = Cell(name)
+    nbot = TAP_H + 200
+    devs = [("MR", "n_1_028i"), ("M1", "n_2_4"), ("M2", "n_1_4")]
+    x, D = 0, {}
+    for i, (inst, dev) in enumerate(devs):
+        b = dv.terminals(dev)["bbox"]
+        if i:
+            x += -b[0] + 400
+        D[inst] = c.use(dev, x, nbot - b[1], "X" + inst)
+        x += b[2]
+    x_r = x
+    y_b, y_r = 1150, 1450
+    # sources down to the vss rail: MR's right S/D, M1's and M2's left
+    for inst, i in (("MR", 1), ("M1", 0), ("M2", 0)):
+        xs, ys = ctr(D[inst]["sd"][i])
+        c.wire("metal1", xs, ys, xs, 0, M1HW)
+    # b: MR drain (jog left on metal1), M1 drain, M1 and M2 gates -> metal2 up to y_b
+    xd, yd = ctr(D["MR"]["sd"][0])
+    x_mrd = xd - 220
+    c.wire("metal1", xd, yd, x_mrd, yd, M1HW); c.via("via1", x_mrd, yd)
+    c.wire("metal2", x_mrd, yd, x_mrd, y_b)
+    xs_b = [x_mrd]
+    xd, yd = ctr(D["M1"]["sd"][1]); c.via("via1", xd, yd); c.wire("metal2", xd, yd, xd, y_b); xs_b.append(xd)
+    for inst in ("M1", "M2"):
+        gx, gy = gate_via(c, D[inst]["gate"][0], D[inst]["sd"][0], +1)
+        c.wire("metal2", gx, gy, gx, y_b); xs_b.append(gx)
+    # MR gate -> metal2 up to y_r and on to the top edge (run_b)
+    gx_r, gy_r = gate_via(c, D["MR"]["gate"][0], D["MR"]["sd"][0], +1)
+    # MP: gate via 0.35 um above y_r, drain via above its contact (clear of the gate strip)
+    tp = dv.terminals("p_03_10"); pb = tp["bbox"]
+    x_p = 1150                     # its drain via clear of M2's gate via on the b line
+    g0 = tp["gate"][0]; sd0 = tp["sd"][0]
+    off = min(sd0[1] - GATE_CLEAR - PAD_HY, g0[3] - PAD_HY)      # gate_via y relative to the origin
+    y_p = y_r + 350 - off
+    P = c.use("p_03_10", x_p, y_p, "XMP")
+    _, gyp = gate_via(c, P["gate"][0], P["sd"][0], -1)
+    gxp = x_p
+    c.wire("metal2", gxp, gyp, gxp, y_r); c.via("via2", gxp, y_r)
+    xpd, ypd = ctr(P["sd"][1])
+    c.wire("metal1", xpd, ypd, xpd, ypd + 160, M1HW); c.via("via1", xpd, ypd + 160)
+    c.wire("metal2", xpd, ypd + 160, xpd, y_b); xs_b.append(xpd)
+    for xb in xs_b:
+        c.via("via2", xb, y_b)
+    c.wire("metal3", min(xs_b), y_b, max(xs_b), y_b)
+    # rails, taps, well
+    x0, x1 = x_mrd - 100, x_r
+    y_vdd = y_p + pb[3] + 200 + TAP_H
+    xps, yps = ctr(P["sd"][0])
+    c.wire("metal1", xps, yps, xps, y_vdd, M1HW)
+    c.tap_row("psub", x0, x1, 0)
+    c.tap_row("nsub", x0, x1, y_vdd)
+    c.rect("nwell", x0 - TAP_H - 150, y_p + pb[1] - 150, x1 + TAP_H + 150, y_vdd + TAP_H + 150)
+    y_top = y_vdd + 200
+    c.via("via2", gx_r, y_r); c.wire("metal3", gx_r, y_r, gxp, y_r)
+    c.wire("metal2", gx_r, gy_r, gx_r, y_top)
+    xo, yo = ctr(D["M2"]["sd"][1]); c.via("via1", xo, yo); c.wire("metal2", xo, yo, xo, y_top)
+    c.port("run_b", "metal2", gx_r, y_top - 20)
+    c.port("out", "metal2", xo, y_top - 20)
     c.port("vdd", "metal1", x0 + 60, y_vdd, "power")
     c.port("vss", "metal1", x0 + 60, 0, "ground")
     return c.save()
@@ -1284,6 +1359,137 @@ def lt4(name):
     return c.save()
 
 
+def cap8(name):
+    """Capacitor array read by time (sim cap8): eight MOM units u_k, each with a sample switch
+    F_k (vin -> u_k) and a share switch H_k (u_k -> y) above it, as in cim4; a dummy unit
+    column at each end (signal plate shorted to vss on metal4, no switches), so every u_k
+    has unit neighbours on both sides; and the core over and right of the right dummy:
+    precharge switch PC (vdd -> y), detector inv_k (y -> q) and current sink isnk (y).
+
+    Metal3 in the switch row: u_k at y_c (F_k.b, H_k.a, then down into the unit), y bus at
+    y_y (every H_k.b, PC.b, on under the detector and the sink to its output), vin bus at y_v
+    (every F_k.a; it rises on metal2 to the top edge over the left dummy). F_4..F_7 (the
+    offset units) share one enable pair, joined on metal3 above the cell. The vdd rails of
+    the switch row, the detector and the sink join on a metal3 line above the core.
+    Ports: vin, f0..f3, f0_b..f3_b, fo, fo_b, h0..h7, h0_b..h7_b, pre, pre_b, run_b, q, vdd,
+    vss.
+    """
+    c = Cell(name)
+    bts = cell_bbox("tg_s")
+    pin0 = ports("inv_k"); bin0 = cell_bbox("inv_k")
+    pis0 = ports("isnk"); bis0 = cell_bbox("isnk")
+    bu = cell_bbox("mom_u")
+    UGAP, TGAP, DGAP = 200, 300, 600
+    upitch = bu[2] - bu[0] + UGAP
+    y_c, y_y, y_v = 170, 330, 490
+    N = 8
+    col_x = [j * upitch for j in range(N + 2)]          # dummy, u_0 .. u_7, dummy
+    F, H = [], []
+    for k in range(N):
+        x0 = col_x[k + 1]
+        f, bf = c.sub("tg_s", x0 + 400 - bts[0], 0, f"XF{k}")
+        h, bh = c.sub("tg_s", bf[2] + TGAP - bts[0], 0, f"XH{k}")
+        F.append((f, bf)); H.append((h, bh))
+    y_vss = F[0][0]["vss"][2]
+    # core: precharge switch over the right dummy, then detector and sink on the same vss rail
+    pc, bpc = c.sub("tg_s", col_x[N + 1] + 400 - bts[0], 0, "XPC")
+    x_vr = bpc[2] + 300
+    xd = x_vr + DGAP - bin0[0]
+    d_, bd = c.sub("inv_k", xd, y_vss - pin0["vss"][2], "XD")
+    xi = bd[2] + DGAP - bis0[0]
+    i_, bi = c.sub("isnk", xi, y_vss - pis0["vss"][2], "XI")
+    y_cap_top = min(F[0][1][1], bd[1], bi[1]) - 400
+    units = []
+    for j in range(N + 2):
+        ux, uy = col_x[j] - bu[0], y_cap_top - bu[3]
+        u, ub = c.sub("mom_u", ux, uy, f"XU{j - 1}" if 0 < j <= N else f"XDU{j}")
+        units.append(ub)
+        if j in (0, N + 1):
+            # dummy: join the outermost (vss) finger to the signal bus on metal4
+            y_t0 = uy + BUS_W + int(MOM_UNIT[2] * 200) + TIP_GAP
+            c.rect("metal4", ux, y_t0 - TIP_GAP, ux + FING_W, y_t0)
+            continue
+        (f, bf), (h, bh) = F[j - 1], H[j - 1]
+        c.via("via2", f["b"][1], y_c); c.via("via2", h["a"][1], y_c)
+        c.wire("metal3", f["b"][1], y_c, h["a"][1], y_c)
+        xc = (bf[2] + bh[0]) // 2
+        c.wire("metal3", xc, y_c, xc, ub[3] - 60)
+        c.via("via2", h["b"][1], y_y)
+        c.via("via2", f["a"][1], y_v)
+    # vin bus, rising to the top edge over the left dummy column
+    x_vl = col_x[0] + 1000
+    c.wire("metal3", x_vl, y_v, F[-1][0]["a"][1], y_v)
+    c.via("via2", x_vl, y_v)
+    # y bus: from one column left of H_0 (u_0's lead then runs beside it like every other
+    # unit's) to PC.b, the detector input and the sink output
+    _, xin, yin = d_["a"]
+    x_y = bd[0] - 240
+    _, xo, _ = i_["out"]
+    c.wire("metal3", H[0][0]["b"][1] - upitch, y_y, xo, y_y)
+    c.via("via2", pc["b"][1], y_y)
+    c.wire("metal3", x_y, y_y, x_y, yin)
+    c.via("via2", xin, yin); c.wire("metal3", x_y, yin, xin, yin)
+    c.via("via2", xo, y_y)
+    # precharge source: PC.a -> metal3 -> metal2 up to the switch row's vdd rail
+    y_vdd = F[0][0]["vdd"][2]
+    c.via("via2", pc["a"][1], y_v)
+    c.wire("metal3", pc["a"][1], y_v, x_vr, y_v); c.via("via2", x_vr, y_v)
+    c.wire("metal2", x_vr, y_v, x_vr, y_vdd); c.via("via1", x_vr, y_vdd)
+    c.wire("metal1", F[0][0]["vdd"][1], y_vdd, x_vr, y_vdd, M1HW)
+    # offset units' sample switches: en / en_b leads joined on metal3 above the cell
+    y_top = max(p_["en"][2] for p_, _ in F + H)
+    y_fo, y_fob = y_top + 120, y_top + 320
+    for k_, y in (("en", y_fo), ("en_b", y_fob)):
+        xs = []
+        for f, _ in F[4:]:
+            _, xl, yl = f[k_]
+            c.wire("metal2", xl, yl, xl, y); c.via("via2", xl, y); xs.append(xl)
+        c.wire("metal3", xs[0], y, xs[-1], y)
+    y_vtop = max(y_fob + 300, i_["out"][2])
+    c.wire("metal2", x_vl, y_v, x_vl, y_vtop)
+    # vdd: the switch-row rail (at x_vr), the detector's and the sink's rails up on metal2
+    # stubs to a metal3 line above the core
+    y_vj = max(bd[3], bi[3]) + 300
+    xvs = [x_vr]
+    c.wire("metal2", x_vr, y_vdd, x_vr, y_vj)
+    for p_, b_ in ((d_, bd), (i_, bi)):
+        _, xv, yv = p_["vdd"]
+        xr = b_[2] + 150
+        c.wire("metal1", xv, yv, xr, yv, M1HW)
+        c.via("via1", xr, yv); c.wire("metal2", xr, yv, xr, y_vj)
+        xvs.append(xr)
+    for x in xvs:
+        c.via("via2", x, y_vj)
+    c.wire("metal3", min(xvs), y_vj, max(xvs), y_vj)
+    # vss: one rail through switches, detector and sink; unit vss plates bridged on metal4
+    x0 = units[0][0] + 300
+    c.wire("metal1", x0, y_vss, bi[2], y_vss, M1HW)
+    y_b = units[0][1] + 60
+    x_vs = units[0][0] - 300
+    c.wire("metal4", x_vs, y_b, units[-1][2] - 100, y_b)
+    c.wire("metal4", x_vs, y_b, x_vs, y_vss)
+    for v in ("via3", "via2", "via1"):
+        c.via(v, x_vs, y_vss)
+    c.wire("metal1", x_vs, y_vss, x0, y_vss, M1HW)
+    # ports
+    c.port("vin", "metal2", x_vl, y_vtop - 20)
+    for k, (f, _) in enumerate(F[:4]):
+        c.port(f"f{k}", "metal2", f["en"][1], f["en"][2])
+        c.port(f"f{k}_b", "metal2", f["en_b"][1], f["en_b"][2])
+    c.port("fo", "metal3", F[4][0]["en"][1], y_fo)
+    c.port("fo_b", "metal3", F[4][0]["en_b"][1], y_fob)
+    for k, (h, _) in enumerate(H):
+        c.port(f"h{k}", "metal2", h["en"][1], h["en"][2])
+        c.port(f"h{k}_b", "metal2", h["en_b"][1], h["en_b"][2])
+    c.port("pre", "metal2", pc["en"][1], pc["en"][2])
+    c.port("pre_b", "metal2", pc["en_b"][1], pc["en_b"][2])
+    c.port("run_b", "metal2", i_["run_b"][1], i_["run_b"][2])
+    c.port("q", "metal2", d_["y"][1], d_["y"][2])
+    c.port("vdd", "metal1", F[0][0]["vdd"][1], y_vdd, "power")
+    c.port("vss", "metal1", x_vs + 200, y_vss, "ground")
+    return c.save()
+
+
 CELLDEFS = {
     "tg_s": (lambda: tg("tg_s", "n_1_028", "p_2_028"), "tg", {"wn": "1u", "wp": "2u"}),
     "tg_l": (lambda: tg("tg_l", "n_10_028", "p_20_028"), "tg", {"wn": "10u", "wp": "20u"}),
@@ -1308,6 +1514,9 @@ CELLDEFS = {
     "roc": (lambda: roc("roc"), "ro_c", {}),
     "sa": (lambda: sa("sa"), "sa_comp", {}),
     "inv_d": (lambda: inv_d("inv_d"), "inv_c", {}),
+    "inv_k": (lambda: inv_d("inv_k", "n_4_028s", "p_1_028i"), "inv_c", {"wn": "4u", "wp": "1u"}),
+    "isnk": (lambda: isnk("isnk"), "isnk", {}),
+    "cap8": (lambda: cap8("cap8"), "cap8", {}),
     "lt4": (lambda: lt4("lt4"), "lt4", {}),
     "dut_n_s": (lambda: dut("dut_n_s", "n_1_028d", "n"), "dut_n", {"w": "1u", "l": "0.28u"}),
     "dut_n_l": (lambda: dut("dut_n_l", "n_10_1", "n"), "dut_n", {"w": "10u", "l": "1u"}),

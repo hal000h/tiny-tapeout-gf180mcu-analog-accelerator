@@ -37,6 +37,9 @@ DEVICES = {
     "p_1_028i":  ("pfet_03v3", "w 1.0 l 0.28 nf 1 guard 0 diffcov 70 topc 0 botc 1"),  # comparator reset PMOS
     "p_16_05":   ("pfet_03v3", "w 4.0 l 0.5 nf 4 guard 0 diffcov 70 botc 0"),      # follower PMOS (4 x 4 = 16 um)
     "n_2_028":   ("nfet_03v3", "w 2.0 l 0.28 nf 1 guard 0 diffcov 70 topc 0"),     # follower drain switch
+    "p_03_10":   ("pfet_03v3", "w 0.3 l 10.0 nf 1 guard 0 diffcov 70 topc 0 botc 1"),  # current-sink reference PMOS (cap8)
+    "n_2_4":     ("nfet_03v3", "w 2.0 l 4.0 nf 1 guard 0 diffcov 70 topc 1 botc 0"),    # current-sink mirror diode (cap8)
+    "n_1_4":     ("nfet_03v3", "w 1.0 l 4.0 nf 1 guard 0 diffcov 70 topc 1 botc 0"),    # current-sink mirror output (cap8)
 }
 
 
