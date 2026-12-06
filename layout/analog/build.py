@@ -534,6 +534,41 @@ def moscap(name, dev):
     return c.save()
 
 
+def inv_d(name):
+    """Detector inverter (sim inv_c, NMOS 1/0.28, PMOS 2/0.28 um): one column like a roc
+    stage. NMOS above the vss tap rail, PMOS under the vdd tap rail, gate contacts facing
+    and joined on metal1 with a jog left to the input via; drains joined on metal2.
+    Ports: a (input: via1 / metal2 pad), y (output: metal2, PMOS drain), vdd, vss.
+    """
+    c = Cell(name)
+    nd, pd = "n_1_028i", "p_2_028i"
+    nb, pb = dv.terminals(nd)["bbox"], dv.terminals(pd)["bbox"]
+    nbot = TAP_H + 200
+    ptop = nbot + 1400
+    y_in = nbot + 570
+    y_vdd = ptop + 200 + TAP_H
+    n = c.use(nd, 0, nbot - nb[1], "XN"); p = c.use(pd, 0, ptop - pb[3], "XP")
+    (gnx, gny), (gpx, gpy) = ctr(n["gate"][0]), ctr(p["gate"][0])
+    c.wire("metal1", 0, gny, 0, gpy, M1HW)
+    c.wire("metal1", -120, y_in, 0, y_in, M1HW)
+    c.via("via1", -120, y_in)
+    xs_n, ys_n = ctr(n["sd"][0]); xd_n, yd_n = ctr(n["sd"][1])
+    xs_p, ys_p = ctr(p["sd"][0]); xd_p, yd_p = ctr(p["sd"][1])
+    c.wire("metal1", xs_n, ys_n, xs_n, 0, M1HW)
+    c.wire("metal1", xs_p, ys_p, xs_p, y_vdd, M1HW)
+    c.via("via1", xd_n, yd_n); c.via("via1", xd_p, yd_p)
+    c.wire("metal2", xd_n, yd_n, xd_p, yd_p)
+    x0, x1 = -300, 300
+    c.tap_row("psub", x0, x1, 0)
+    c.tap_row("nsub", x0, x1, y_vdd)
+    c.rect("nwell", x0 - TAP_H - 150, ptop - 708 - 20, x1 + TAP_H + 150, y_vdd + TAP_H + 150)
+    c.port("a", "metal2", -120, y_in)
+    c.port("y", "metal2", xd_p, yd_p)
+    c.port("vdd", "metal1", x0 + 60, y_vdd, "power")
+    c.port("vss", "metal1", x0 + 60, 0, "ground")
+    return c.save()
+
+
 def sa(name):
     """StrongARM comparator (sim sa_comp) as a mirror-symmetric two-row channel cell.
 
@@ -1144,6 +1179,111 @@ def ret4(name):
     return c.save()
 
 
+def lt4(name):
+    """Leakage timers (1x1 tile): ret4's four switch columns (min-L TG, long-L TG, two
+    stacked TGs, NMOS-only) from the drive node f to a hold node h_k on one MOM unit, each
+    read by a detector inverter (inv_d) instead of a follower.
+
+    As ret4: switch(es) and detector in the top row, the unit below; h_k rises on metal3
+    between them into the unit and the inverter's input; f is a metal4 bus across the row.
+    All switches share one enable pair: every en and en_b lead is joined on metal3 above
+    the cell. TG and inverter vdd rails go up on metal2 stubs to a metal3 join line.
+    Ports: f (metal4, bus left end), s, s_b (metal3 join lines), q0..q3 (metal2, inverter
+    outputs), vdd, vss.
+    """
+    c = Cell(name)
+    pin0 = ports("inv_d"); bin0 = cell_bbox("inv_d")
+    bu = cell_bbox("mom_u")
+    TGAP, DGAP = 300, 600
+    y_h, y_m, y_v = 170, 330, 490           # via2 heights on the switch lines
+    cols, col_x = [], []
+    x_col = 0
+    for k, cells in enumerate((["tg_s"], ["tg_sl"], ["tg_s", "tg_s"], ["nsw"])):
+        col_x.append(x_col)
+        x = x_col + 400
+        sw = []
+        for j, cell in enumerate(cells):
+            b0 = cell_bbox(cell)
+            p_, b_ = c.sub(cell, x - b0[0], 0, f"XS{k}{j}")
+            sw.append((p_, b_)); x = b_[2] + TGAP
+        cols.append(sw)
+        content = x - TGAP + DGAP + (bin0[2] - bin0[0]) - x_col + 600
+        x_col += max(bu[2] - bu[0], content) + 200
+    y_vss = cols[0][0][0]["vss"][2]
+    yd = y_vss - pin0["vss"][2]                       # detector on the same vss rail
+    y_cap_top = min(min(b[1] for p_, b in col) for col in cols)
+    y_cap_top = min(y_cap_top, bin0[1] + yd) - 400
+    dets, units = [], []
+    for k, sw in enumerate(cols):
+        xd = sw[-1][1][2] + DGAP - bin0[0]
+        d_, bd = c.sub("inv_d", xd, yd, f"XD{k}")
+        u, ub = c.sub("mom_u", col_x[k] - bu[0], y_cap_top - bu[3], f"XU{k}")
+        dets.append((d_, bd)); units.append(ub)
+        if len(sw) == 2:                              # stacked pair: middle node on metal3
+            (pa, _), (pb, _) = sw
+            c.via("via2", pa["b"][1], y_m); c.via("via2", pb["a"][1], y_m)
+            c.wire("metal3", pa["b"][1], y_m, pb["a"][1], y_m)
+        # hold node: last switch b -> x_h -> down into the unit, up to the detector input
+        pl = sw[-1][0]
+        x_h = bd[0] - 240
+        _, xin, yin = d_["a"]
+        c.via("via2", pl["b"][1], y_h)
+        c.wire("metal3", pl["b"][1], y_h, x_h, y_h)
+        c.wire("metal3", x_h, ub[3] - 60, x_h, yin)
+        c.via("via2", xin, yin); c.wire("metal3", x_h, yin, xin, yin)
+        # f: first switch a -> via2 + via3 onto the metal4 f bus
+        pa0 = sw[0][0]
+        c.via("via2", pa0["a"][1], y_v); c.via("via3", pa0["a"][1], y_v)
+    x_f0 = cols[0][0][0]["a"][1] - 400
+    c.wire("metal4", x_f0, y_v, cols[-1][0][0]["a"][1], y_v)
+    # enables: every en lead joined at y_j1, every en_b lead at y_j2, above the cell
+    y_top = max(p_["en"][2] for col in cols for p_, _ in col)
+    y_vj = max(d_["a"][2] for d_, _ in dets) + 300   # above the hold nodes' metal3 into the detectors
+    y_j1 = max(y_top + 120, y_vj + 200); y_j2 = y_j1 + 200
+    for k_, y in (("en", y_j1), ("en_b", y_j2)):
+        xs = []
+        for col in cols:
+            for p_, _ in col:
+                if k_ in p_:
+                    c.wire("metal2", p_[k_][1], p_[k_][2], p_[k_][1], y); c.via("via2", p_[k_][1], y)
+                    xs.append(p_[k_][1])
+        c.wire("metal3", min(xs), y, max(xs), y)
+    # vdd: TG column rails and detector rails up / down on metal2 stubs to a metal3 join line
+    y_vdd = cols[0][0][0]["vdd"][2]
+    xvs = []
+    for sw in cols[:3]:
+        xl = sw[0][0]["vdd"][1]; xr = sw[-1][1][2] + 150
+        c.wire("metal1", xl, y_vdd, xr, y_vdd, M1HW)
+        c.via("via1", xr, y_vdd); c.wire("metal2", xr, y_vdd, xr, y_vj); c.via("via2", xr, y_vj)
+        xvs.append(xr)
+    for d_, bd in dets:
+        _, xv, yv = d_["vdd"]
+        xr = bd[2] + 150
+        c.wire("metal1", xv, yv, xr, yv, M1HW)
+        c.via("via1", xr, yv); c.wire("metal2", xr, yv, xr, y_vj); c.via("via2", xr, y_vj)
+        xvs.append(xr)
+    c.wire("metal3", min(xvs), y_vj, max(xvs), y_vj)
+    # vss: one rail through switches and detectors; unit vss plates bridged on metal4
+    x0 = cols[0][0][1][0] - 300
+    c.wire("metal1", x0, y_vss, dets[-1][1][2], y_vss, M1HW)
+    y_b = units[0][1] + 60
+    x_vs = min(units[0][0], x0) - 300
+    c.wire("metal4", x_vs, y_b, units[-1][2] - 100, y_b)
+    c.wire("metal4", x_vs, y_b, x_vs, y_vss)
+    for v in ("via3", "via2", "via1"):
+        c.via(v, x_vs, y_vss)
+    c.wire("metal1", x_vs, y_vss, x0, y_vss, M1HW)
+    # ports
+    c.port("f", "metal4", x_f0 + 60, y_v)
+    c.port("s", "metal3", cols[0][0][0]["en"][1], y_j1)
+    c.port("s_b", "metal3", cols[0][0][0]["en_b"][1], y_j2)
+    for k, (d_, _) in enumerate(dets):
+        c.port(f"q{k}", "metal2", d_["y"][1], d_["y"][2])
+    c.port("vdd", "metal1", cols[0][0][0]["vdd"][1], y_vdd, "power")
+    c.port("vss", "metal1", x_vs + 200, y_vss, "ground")
+    return c.save()
+
+
 CELLDEFS = {
     "tg_s": (lambda: tg("tg_s", "n_1_028", "p_2_028"), "tg", {"wn": "1u", "wp": "2u"}),
     "tg_l": (lambda: tg("tg_l", "n_10_028", "p_20_028"), "tg", {"wn": "10u", "wp": "20u"}),
@@ -1167,6 +1307,8 @@ CELLDEFS = {
     "dl4": (lambda: dlite("dl4", 1, 1, cap="mos_c8"), "dlite_mos", {}),
     "roc": (lambda: roc("roc"), "ro_c", {}),
     "sa": (lambda: sa("sa"), "sa_comp", {}),
+    "inv_d": (lambda: inv_d("inv_d"), "inv_c", {}),
+    "lt4": (lambda: lt4("lt4"), "lt4", {}),
     "dut_n_s": (lambda: dut("dut_n_s", "n_1_028d", "n"), "dut_n", {"w": "1u", "l": "0.28u"}),
     "dut_n_l": (lambda: dut("dut_n_l", "n_10_1", "n"), "dut_n", {"w": "10u", "l": "1u"}),
     "dut_p_s": (lambda: dut("dut_p_s", "p_1_028", "p"), "dut_p", {"w": "1u", "l": "0.28u"}),
