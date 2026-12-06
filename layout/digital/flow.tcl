@@ -2,15 +2,15 @@
 # The macro spans the tile width at the top; its TT pins sit exactly under the template pins.
 set R $::env(PDK_ROOT)/gf180mcuD/libs.ref/gf180mcu_fd_sc_mcu7t5v0
 set DIE_W 346.64
-set DIE_H 37.44   ;# 8 rows of 3.92 um + 2.16 um top margin (top.py reads this)
+set DIE_H 25.68   ;# 5 rows of 3.92 um + 2.16 um top margin (top reads this)
 read_lef $R/techlef/gf180mcu_fd_sc_mcu7t5v0__nom.tlef
 read_lef $R/lef/gf180mcu_fd_sc_mcu7t5v0.lef
 read_liberty $R/lib/gf180mcu_fd_sc_mcu7t5v0__tt_025C_3v30.lib
 read_verilog dig.v
 link_design dig
 
-# Floorplan: 8 rows; rows run under the left-edge power straps so the rails connect there.
-initialize_floorplan -die_area "0 0 $DIE_W $DIE_H" -core_area "0.56 3.92 [expr $DIE_W - 0.56] [expr 9*3.92]" -site GF018hv5v_mcu_sc7
+# Floorplan: 5 rows; rows run under the left-edge power straps so the rails connect there.
+initialize_floorplan -die_area "0 0 $DIE_W $DIE_H" -core_area "0.56 3.92 [expr $DIE_W - 0.56] [expr 6*3.92]" -site GF018hv5v_mcu_sc7
 make_tracks
 
 # Well taps: the 7-track cells don't tie their own wells (VNW/VPW pins), so filltie
