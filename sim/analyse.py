@@ -359,7 +359,7 @@ def _write(path: Path, rows):
 
 def cap(outs, results: Path):
     """Capacitor array, one row per corner/temp.
-    Mismatch oscillator: period per unit code (e0..e7, e8 = no unit); d_k = per_k - per_none
+    Mismatch oscillator: period (8 periods) per unit code (e0..e7, e8 = no unit); d_k = per_k - per_none
     is proportional to C_k, and the 'e0p' case (every unit's MOM capacitance 1 % larger) gives
     the measured sensitivity (ideally ~0.0098: the 5 fF unit parasitic doesn't scale). Dot product: time t_S from share to the detector edge, its
     step per S, and the worst deviation from a straight-line fit, in steps."""

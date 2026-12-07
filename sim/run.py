@@ -58,8 +58,8 @@ def run(tb: str, corner: str, temp: int) -> tuple[str, int, Path, str]:
     env = dict(os.environ, OMP_NUM_THREADS="1")
     with open(log, "w") as f:  # written as it runs, so progress is visible in work/
         p = subprocess.run([NGSPICE, "-b", f"tb_{tb}.spice"], cwd=d, stdout=f, stderr=subprocess.STDOUT, env=env)
-    if p.returncode != 0:
-        raise RuntimeError(f"ngspice failed for {tb} {corner} {temp}C, see {log}")
+    if p.returncode != 0:   # reported, not raised: one failed run mustn't stop a batch
+        print(f"ngspice failed for {tb} {corner} {temp}C, see {log}")
     return corner, temp, d, log.read_text()
 
 
